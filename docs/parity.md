@@ -1,10 +1,11 @@
 # esp-rs coverage map
 
-The first SDK target is ESP32-S3 with ESP-IDF. The [demos repository](https://github.com/esp-blood/demos) exercises it on SenseCAP Watcher.
+The SDK targets ESP32-S3 with standalone CPU0 startup and an ESP-IDF integration. The [demos repository](https://github.com/esp-blood/demos) exercises it on SenseCAP Watcher.
 Parity means each upstream capability has a destination in esp-blood.
 A destination can be an existing tool, a generated binding, a Blood module, or a retired feature.
-The tables track planned coverage. See [the native HAL](hal.md) for the
-initial ESP32-S3 implementation and the limits of its verification.
+The tables track planned coverage. The implemented subset includes the
+[S3 register map](pac.md), [native HAL](hal.md) and [CPU0 startup](rt.md).
+[Emulated ROM boot](standalone.md) does not qualify physical hardware.
 
 ## Upstream evidence
 

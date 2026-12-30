@@ -2,7 +2,7 @@
 
 One [Blood package](../esp-hal/esp32s3) implements 38 scalar functions.
 The [PAC](pac.md) supplies checked register addresses and field masks.
-It uses two Xtensa assembly functions for ordered 32-bit register access.
+The HAL uses two Xtensa assembly functions for ordered 32-bit register access.
 The driver's register logic has no ESP-IDF driver dependency. The
 [link profile](native-hal.md) determines which runtime services the application
 must provide. All results below are host tests and static link checks.
@@ -87,5 +87,6 @@ required by the library.
 Real measurements still need a verified board and safe wiring. Check pad
 transitions and loopback, timer progression against an external clock,
 I²C ACK and repeated START, SPI edge and CS timing, and recovery on faults.
-The library does not supply a bootloader, reset vectors, scheduling or a
-board memory map.
+The [separate startup profile](rt.md) uses UART0 for the [QEMU check](standalone.md).
+Measure UART timing, PWM frequency and duty, DMA data integrity and abort
+recovery on the intended hardware before relying on those features.

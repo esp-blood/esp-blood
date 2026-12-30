@@ -11,10 +11,12 @@ Compiler or BSP defects can extend them. No release date is committed.
 
 The Watcher application now runs its startup, rendering, input loop, and
 recovery logic in Blood through ESP-IDF services. The [native HAL](hal.md)
-has register-level GPIO initialization, one timer channel, single-byte
-I²C and SPI operations, and an opt-in static link without ESP-IDF.
-No device is qualified. Next steps include ownership tracking, loopback,
-bus recovery, multi-byte transfers, and a separate boot path.
+uses the [S3 PAC](pac.md) for GPIO, timer, I²C and SPI FIFO operations,
+UART0, LEDC PWM and GDMA memory copies. The [CPU0 startup](rt.md)
+reaches a Blood program in [QEMU](standalone.md) without ESP-IDF.
+No physical device is qualified. Next steps are a revision-specific boot
+and recovery plan, clock and watchdog observations, loopback, bus recovery,
+and a verified board-level ownership model. Keep the Watcher baseline intact.
 
 ## SDK milestones and integration checks
 
@@ -39,7 +41,7 @@ available through M5. Close each unit with the smallest repeatable test.
 | 0.1 | Watcher over ESP-IDF | Meet the release criteria below on one named revision. |
 | 0.2 | A second S3 board, then Wi-Fi and audio | Run a shared example unchanged on the supported boards. Verify each service on eligible hardware. Candidates include XIAO ESP32-S3 and reTerminal Sticky. |
 | 0.3 | RISC-V on IDF, starting with C3 and C6, then P4 | Add separate target and board records. Repeat host, ABI, image, and device checks. |
-| 0.4 | Bare metal on C6, then Xtensa | Boot without IDF drivers. Exercise interrupts, timer, GPIO and one bus with portable contracts. |
+| 0.4 | Bare metal on ESP32-S3, then C6 | Confirm physical boot without IDF drivers. Exercise interrupts, timer, GPIO and one bus with portable contracts. |
 | 0.5 | Scheduling and radio | Check concurrency, coexistence, recovery, and protocol-specific licensing on each eligible chip. |
 | 1.0 | Documented family coverage | Resolve all 13 primary and 3 coprocessor entries in the pinned map. Publish a per-feature support matrix only after approval. Keep gaps explicit. |
 

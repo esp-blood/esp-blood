@@ -2,9 +2,10 @@
   <img src="docs/assets/esp-blood.png" width="88" height="88" alt="esp-blood circuit drop">
 </p>
 <h1 align="center">esp-blood</h1>
-<p align="center"><strong>Blood for ESP32 · Native peripherals and ESP-IDF applications</strong></p>
+<p align="center"><strong>Blood for ESP32 · Bare-metal ESP32-S3 and ESP-IDF applications</strong></p>
 <p align="center">
-  <a href="docs/build.md">Get started</a> ·
+  <a href="docs/standalone.md">Boot in QEMU</a> ·
+  <a href="docs/build.md">ESP-IDF</a> ·
   <a href="docs/hal.md">Native HAL</a> ·
   <a href="https://github.com/esp-blood/demos">Demos</a> ·
   <a href="docs/architecture.md">Architecture</a> ·
@@ -13,12 +14,28 @@
 </p>
 
 **esp-blood** is an experimental SDK for using the [Blood programming language](https://github.com/anomalyco/blood)
-on Espressif microcontrollers. It builds a static library and matching C header
-from a Blood package. Your [ESP-IDF](https://github.com/espressif/esp-idf)
-application keeps its drivers, FreeRTOS tasks, and build system.
+on Espressif microcontrollers. Boot a Blood program on an emulated ESP32-S3
+without ESP-IDF, or link a Blood library into an existing
+[ESP-IDF](https://github.com/espressif/esp-idf) application with FreeRTOS.
 
-> **Private preview.** The first cross-compilation target is ESP32-S3 (Xtensa).
-> Device testing is pending. Other chips and bare-metal support are [planned](docs/parity.md).
+> **Private preview.** The standalone target is ESP32-S3 CPU0 (Xtensa).
+> Hardware qualification is pending. Other chips are [planned](docs/parity.md).
+
+## Boot a Blood program without ESP-IDF
+
+[Prepare standalone tools](docs/standalone.md) on Apple Silicon macOS, then
+run the [PAC](docs/pac.md) checks and [startup suite](docs/rt.md).
+
+```bash
+python3 tests/check-pac.py
+python3 tests/check-rt.py
+```
+
+QEMU starts at the ESP32-S3 ROM. It loads [esp-rt](esp-rt/esp32s3) and
+the [Blood entry](tests/rt/hello/main.blood) from virtual flash. The test
+checks the UART line `ESP-BLOOD S3 OK` and CPU0's final program counter.
+The sample image targets virtual flash offset zero. Writing it to a board
+would replace the bootloader. Keep it in QEMU.
 
 ## Try a callback without hardware
 
@@ -65,15 +82,18 @@ required callback and directory layout.
 
 ## Native ESP32-S3 HAL
 
-The [HAL](docs/hal.md) implements 19 entry points in Blood. Two small
+The [HAL](docs/hal.md) implements 38 entry points in Blood. Two small
 Xtensa assembly functions perform the actual register loads and stores.
 
 | Peripheral | Current scope |
 | --- | --- |
 | [GPIO](docs/gpio-init.md) | Digital inputs, pulls, push-pull and open-drain outputs on 17 candidate pads |
 | [Timer](docs/timer.md) | TIMG1/T1, 54-bit capture and elapsed ticks across a low-word wrap |
-| [I²C](docs/i2c.md) | I2C1 single-byte register transfers at 100 or 400 kHz |
-| [SPI](docs/spi.md) | SPI2 mode 0, 1 MHz, full-duplex, one byte per CS0 assertion |
+| [I²C](docs/i2c.md) | I2C1 at 100 or 400 kHz, read up to 32 bytes or write up to 30 per register transaction |
+| [SPI](docs/spi.md) | SPI2 mode 0, 1 MHz, full-duplex, 1 to 64 bytes per CS0 assertion |
+| [UART](docs/uart.md) | UART0 polling, RX, TX, drain and optional 115200 8N1 initialization |
+| [PWM](docs/pwm.md) | LEDC timer 0 and channel 0, 10-bit duty |
+| [DMA](docs/dma.md) | GDMA pair 0, aligned internal DRAM copies of 4 to 4,092 bytes |
 
 With the [toolchains on PATH](docs/hal.md#build-and-check), run the host
 tests, check both link profiles, then build a native archive.
@@ -89,14 +109,14 @@ out=$(mktemp -d)
 The [Blood-only client](tests/hal/client/probe.blood) links through the HAL
 to the GPIO register read with no IDF or libc symbols. The
 [native profile](docs/native-hal.md) applies to allocation-free calls.
-Board startup, pin ownership and hardware qualification remain separate.
+The application must reserve pins and peripherals for exclusive use.
 Firmware for the Watcher demo still uses ESP-IDF.
 
 ## Find the right repository
 
 | Repository | What belongs there |
 | --- | --- |
-| [esp-blood](https://github.com/esp-blood/esp-blood) | Compiler setup, native HAL, static libraries, CMake integration, and ABI tests |
+| [esp-blood](https://github.com/esp-blood/esp-blood) | Compiler setup, esp-pac, esp-rt, native HAL, CMake integration and tests |
 | [demos](https://github.com/esp-blood/demos) | Applications, board inputs, firmware checks, and physical test records |
 
 Start with the [SenseCAP Watcher demo](https://github.com/esp-blood/demos/tree/main/examples/watcher)

@@ -20,6 +20,8 @@ Use `libesp32s3_hal.a` with the matching `esp32s3_hal.h`. The archive
 contains the two MMIO routines. Link exactly one HAL profile per image.
 The native header exposes only the HAL API. Callers must provide startup,
 a linker script, valid clocks, resource ownership and fault handling.
+The [standalone profile](standalone.md) provides a CPU0 entry, linker
+script and fatal exception handlers for the S3 emulator.
 
 ## How the profile works
 

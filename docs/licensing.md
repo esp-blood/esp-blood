@@ -10,6 +10,8 @@ establish which runtime code or data appears in firmware.
 | [Blood host](https://github.com/anomalyco/blood/releases/tag/v0.0.27) and [experimental compiler](https://github.com/mutatrum/blood/tree/8521d2dbd97fa33a1e9e7880b8ab32edcc11819b) | Inspect MIT terms, embedded runtime, standard library, THIRD-PARTY-NOTICES and Unicode data for the exact build. Retain applicable notices. |
 | [ESP-IDF](https://github.com/espressif/esp-idf/tree/v6.0.2) | Review each linked SDK component, submodule, managed component and any vendor binary separately. Use the dependency lock and linker map. |
 | [Espressif LLVM](https://github.com/espressif/llvm-project/releases/tag/esp-20.1.1_20250829) and GNU tools | External build tools. Identify linked runtime objects, exceptions, C library terms, and any obligations before distributing binaries. |
+| [PAC](pac.md) and [startup](rt.md) | Check the numeric register map against its header lock. Review the original assembly against the listed Xtensa ABI references and retain applicable notices. |
+| [QEMU](https://github.com/espressif/qemu/releases/tag/esp-develop-9.2.2-20250817) and [esptool](https://github.com/espressif/esptool) | Host tools only. Keep emulator binaries and Espressif ROM files outside the repository and application image. Review any redistribution separately. |
 | [pstack](https://github.com/cursor/plugins/tree/af458a9b16b38f5777f6961c27cd628910380dfa/pstack) | Process reference. No plugin files bundled. |
 
 Application and board dependencies have their own

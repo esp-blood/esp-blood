@@ -12,7 +12,12 @@ flowchart LR
     B --> C["Static archive + C header"]
     C --> D["Host C harness"]
     C --> E["ESP-IDF component"]
-    E --> F["Application firmware"]
+    E --> F["Watcher firmware"]
+    G["esp-pac register map"] --> H["esp-hal in Blood"]
+    H --> I["Native link"]
+    J["esp-rt startup and linker script"] --> I
+    A --> I
+    I --> K["ROM image in QEMU"]
 ```
 
 The [build driver](../tools/build-library.sh) isolates package sources,
@@ -26,11 +31,15 @@ the C → Blood → C call. Target inspection checks machine type and symbols.
 Neither check can qualify a device. See the [build guide](build.md).
 
 The [ESP32-S3 HAL](hal.md) is a second path. One Blood package owns GPIO,
-TIMG1/T1, I2C1, SPI2, clock gates and signal routing. All drivers share
+TIMG1/T1, I2C1, SPI2, UART0, LEDC PWM, GDMA, clock gates and signal routing. All drivers share
 a single memory service implemented by two Xtensa assembly functions.
 The standard profile uses the Blood runtime. The [native profile](native-hal.md)
 retains only the checked scalar entry points and their live dependencies.
-A Blood-only client exercises the static link without an ESP-IDF runtime.
+The [CPU0 runtime](rt.md) links the native HAL with a standalone Blood
+entry. [QEMU](standalone.md) boots the actual ESP image via its emulated
+ROM, checks the UART0 line and inspects the return PC. This covers console
+transmission using the ROM configuration. All other peripheral behavior
+still needs separate hardware evidence.
 
 ## Repository boundary
 
@@ -53,7 +62,7 @@ when a testable consumer exists. Current implementation is limited to the paths 
 | Boards | `boards/` | Pin and power data by revision, safe initialization, bus ownership, and teardown. The Watcher board composes display, encoder, and touch. |
 | Portable contracts | `embedded/` | Blood services for GPIO, time, I/O, storage, graphics, and events. A caller supplies providers. Tests use deterministic substitutes. |
 | SDK path | `esp-idf/` | Generate allowlisted declarations for `sys`, implement typed drivers in `hal`, compose network, storage, and event services in `svc`. IDF owns startup and FreeRTOS. |
-| Bare-metal path | `esp-pacs/`, `esp-hal/`, `esp-rtos/`, `esp-radio/` | Generate register access, implement startup, ROM calls, drivers, synchronization, optional scheduling, and eligible radio adapters. |
+| Bare-metal path | `esp-pac/`, `esp-hal/`, `esp-rt/`, `esp-rtos/`, `esp-radio/` | Generate register access, implement startup, ROM calls, drivers, synchronization, optional scheduling, and eligible radio adapters. |
 | Execution | `runtime/` | Define allocation, alignment, traps, thread-local state, task entry and exit, and logging per backend. |
 | Targets and tools | `metadata/`, `tools/`, external compiler | Resolve chip, ISA, SDK, compiler, linker, image format, and host tools from pinned inputs. Reject unsupported combinations. |
 
@@ -65,16 +74,15 @@ they warrant a separate repository.
 
 Use one owner per peripheral. Watcher keeps ESP-IDF startup and BSP drivers.
 Its I²C expander and display are outside the scope of the native tests.
-The Xtensa HAL can link independently. Booting a board also needs reset
-and exception vectors, clocks, a linker script, and a verified memory map.
+The standalone runtime provides CPU0 startup and exception vectors.
+Physical boot also needs a verified flash configuration, clocks and board map.
 A target record must identify chip revision constraints, core type, supported
 backend, memory layout, and board variant. Keep coprocessor images separate.
 
-The planned generator consumes pinned chip metadata, vendor register
-descriptions, and reviewed patches. Record input hashes, tool versions,
-and regeneration commands beside its output. Check register offsets and
-field masks against the vendor headers. Exercise hardware side effects
-separately. A successful register generation grants no driver support.
+The [PAC generator](pac.md) consumes a reviewed ESP32-S3 register map
+and records source digests. The checked-in Blood constants let the build
+run offline. Validate the map against vendor headers and compare the base
+addresses with esp-pacs when updating it. Verify side effects separately.
 
 ## ABI and concurrency rules
 

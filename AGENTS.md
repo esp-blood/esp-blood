@@ -41,6 +41,13 @@ within the owner's authorization.
   also run `./tests/check-native-hal.sh`. Check the packaged library and
   the final link without IDF activation. Never infer board pin availability
   from a chip mask.
+- For [PAC](docs/pac.md) edits, regenerate the Blood constants, run
+  `python3 tests/check-pac.py` and compare with the pinned upstream inputs.
+  Keep independent register expectations in the host tests.
+- For [standalone startup](docs/standalone.md), use the standalone toolchain
+  and run `python3 tests/check-rt.py`. Check the actual application image,
+  negative cases, emulated UART and CPU0 PC. Report QEMU separately from
+  physical tests. Keep the offset-zero fixture off devices.
 - A device write requires current authorization, board identity, revision, and
   confirmed port. Never infer identity from a serial path. Never erase by default.
   Record only sanitized observations with image and source identity.
