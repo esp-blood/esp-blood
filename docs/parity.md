@@ -4,7 +4,8 @@ The SDK targets ESP32-S3 with standalone CPU0 startup and an ESP-IDF integration
 Parity means each upstream capability has a destination in esp-blood.
 A destination can be an existing tool, a generated binding, a Blood module, or a retired feature.
 The tables track planned coverage. The implemented subset includes the
-[S3 register map](pac.md), [native HAL](hal.md) and [CPU0 startup](rt.md).
+[S3 register map](pac.md), [native HAL](hal.md), [CPU0 startup](rt.md),
+[optional services](standalone.md#native-packages) and [Watcher BSP](watcher.md).
 [Emulated ROM boot](standalone.md) does not qualify physical hardware.
 
 ## Upstream evidence
@@ -55,8 +56,8 @@ Generate derives files from pinned inputs. Port implements behavior in Blood and
 | `esp-hal-procmacros`, `xtensa-lx-rt-proc-macros` | Generate entry points and interrupt tables. Check symbol names, calling conventions, and section placement. |
 | `esp-bootloader-esp-idf`, `esp-bootloader-direct-boot` | Reuse supported image formats. Verify boot offsets and cold starts separately for each boot path. |
 | `esp-hal`, `esp-lp-hal` | Port GPIO, timers, buses, and DMA incrementally. Check loopback and error cases. Test low-power wake separately. |
-| `esp-sync`, `esp-alloc`, `esp-rtos` | Port synchronization, allocation, and scheduling. Test contention, exhaustion, and interrupt context. |
-| `esp-log`, `esp-backtrace` | Port diagnostics. Match a controlled fault to its source using the exact ELF. |
+| `esp-sync`, `esp-alloc`, `esp-rtos` | The [arena](esp-alloc.md) and [cooperative scheduler](esp-rtos.md) require caller serialization. Synchronization, preemption and interrupt use remain open. |
+| `esp-log`, `esp-backtrace` | [Offline CPU0 decoding](esp-backtrace.md) resolves symbols from the exact ELF. Source lines depend on compiler debug information. |
 | `esp-phy`, `esp-radio`, `esp-radio-rtos-driver` | Adapt the vendor interface and port lifecycle handling. Exercise each supported protocol on its own hardware. |
 | `esp-hal-host-tests`, `hil-test`, `hil-test-radio`, `xtask` | Adapt host tests, hardware fixtures, and build orchestration. Record skipped cases separately. |
 | `init-local-registry`, `xtask-mcp-macros` | Leave Rust registry and task macros upstream. Revisit if Blood packaging requires equivalent tooling. |
@@ -89,7 +90,7 @@ These are proposed destinations for historical behavior. Some projects have merg
 | `esp-idf-sys`, `esp-idf-svc` | Use the current IDF workspace, which also contains the former standalone HAL. |
 | `esp32`, `esp32c3`, `esp32s2`, `esp32s3` | Use the shared peripheral generator and chip data. |
 | `esp32-hal`, `esp-alloc`, `esp-backtrace`, `esp-riscv-rt`, `xtensa-lx`, `xtensa-lx-rt` | Track the current HAL workspace by package. |
-| `esp-println`, `esp-storage` | Map console output to diagnostics and flash access to storage drivers. |
+| `esp-println`, `esp-storage` | [UART0 output](esp-println.md) follows the historical printer. Flash storage remains open. |
 | `esp32-wifi`, `esp-ieee802154` | Map protocol behavior to the radio packages on eligible chips. |
 | `riscv-atomic-emulation-trap`, `xtensa-atomic-emulation-trap` | Check atomic requirements per target before selecting runtime support. |
 | `esp-template`, `docker-rust-esp` | Replace with Blood templates and pinned build environments. |

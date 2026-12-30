@@ -11,12 +11,28 @@ Compiler or BSP defects can extend them. No release date is committed.
 
 The Watcher application now runs its startup, rendering, input loop, and
 recovery logic in Blood through ESP-IDF services. The [native HAL](hal.md)
-uses the [S3 PAC](pac.md) for GPIO, timer, I²C and SPI FIFO operations,
-UART0, LEDC PWM and GDMA memory copies. The [CPU0 startup](rt.md)
-reaches a Blood program in [QEMU](standalone.md) without ESP-IDF.
+now includes SPI DMA, SPI3 QSPI, I2C0, multichannel LEDC, I²S transmit,
+ADC1 and RMT transmit on top of the [S3 PAC](pac.md). The [CPU0 startup](rt.md)
+runs the allocator, scheduler and console in [QEMU](standalone.md).
+A separate [Watcher probe](watcher.md) exercises the wheel decoder there.
+The [fault decoder](esp-backtrace.md) checks live windows and spilled frames.
 No physical device is qualified. Next steps are a revision-specific boot
 and recovery plan, clock and watchdog observations, loopback, bus recovery,
 and a verified board-level ownership model. Keep the Watcher baseline intact.
+
+## Native Watcher bring-up
+
+1. Match PCB, flash, PSRAM, power-hold circuit and reset behavior to one
+   device. Define a recoverable board boot layout. Keep the offset-zero
+   QEMU fixture off hardware.
+2. Verify the console, watchdog handoff and a stable clock. Observe the
+   I2C0 pull-ups, expander inputs, encoder signals and post-boot pad ownership.
+3. Verify the LCD rail delay and [panel setup](watcher-panel.md), including
+   color byte order. Check backlight timing and current limits. Bring up
+   touch and sharing of the expander and bus before enabling the full loop.
+4. Reuse the demo's Blood rendering and input behavior through native services.
+   Compare recovery, memory and latency with the pinned IDF control. Qualify
+   any audio, storage and radio paths separately.
 
 ## SDK milestones and integration checks
 

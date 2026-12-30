@@ -27,7 +27,8 @@ and the [ROM reservations](https://github.com/espressif/esp-idf/blob/7101770dc6d
 | CPU0 stack, grows down | `0x3fcc4000` | `0x3fcc8000` |
 
 The 16 KiB stack is a reservation. The linker detects overlap with static
-data. The runtime has no stack guard or heap. The layout leaves room for
+data. There is no stack guard or automatic heap.
+The optional [esp-alloc](esp-alloc.md) region uses a separate BSS reservation. The layout leaves room for
 a ROM RAM download, which still needs separate verification.
 
 ## Entry and exceptions
@@ -60,6 +61,10 @@ interrupt dispatch, dynamic stack allocation handler, TLS, or constructors.
 | `3` | Entry returned an error | PC stays at `__failed`. `__rt_result` holds the return value. |
 | `4` | Data or BSS check failed | PC stays at `__bad_ram`. |
 | Vector offset | Fatal exception or interrupt | PC stays at `__faulted`. `__rt_pc` holds the interrupted PC. |
+
+Fatal handlers preserve a0 via EXCSAVE1. For a supported CPU0 fault,
+capture the stopped registers and stack for [offline decoding](esp-backtrace.md).
+The handler never allocates or invokes a console routine.
 
 ## Checks
 

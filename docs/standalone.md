@@ -94,3 +94,52 @@ The [suite](../tests/check-rt.py) also links a second image that checks
 Blood. It rejects 17 malformed ELF or image variants per build and tests
 the three [failure paths](rt.md#checks). The packaged image contains no
 window test wrapper. The tests make no physical boot or timing claim.
+
+## Native packages
+
+All optional target packages use the same two-pass scalar ABI check as the
+[native HAL](native-hal.md). With the host toolchain from [build.md](build.md)
+and the standalone tools above, run these from the SDK root.
+
+```bash
+python3 tests/check-packages.py host
+python3 tests/check-packages.py esp32s3
+python3 tests/esp-backtrace/check.py
+```
+
+The host checks the allocation model, UART bytes and task transitions. It
+checks Watcher against a fake HAL and then links the real BSP and real HAL
+with a simulated MMIO service. The target test retains all selected exports,
+verifies the ELF and image and checks the UART and CPU0 return PC in QEMU.
+[esp-backtrace](esp-backtrace.md) is a separate offline tool. Its suite
+exercises a Blood assertion, nested calls and malformed captures.
+
+Pass `--with` once per package. The following build commands produce
+ordinary garbage-collected images for QEMU with just the reachable code.
+
+```bash
+runtime=$(mktemp -d)
+python3 tools/build_rt.py esp32s3 services tests/rt/services "$runtime" \
+    --with esp-alloc --with esp-rtos --with esp-println
+board=$(mktemp -d)
+python3 tools/build_rt.py esp32s3 board_probe tests/boards/sensecap-watcher/probe "$board" \
+    --with watcher --with esp-println
+```
+
+- [Services](../tests/rt/services/main.blood) allocates two blocks from
+  [esp-alloc](esp-alloc.md). One holds the [esp-rtos](esp-rtos.md) table.
+  A task sleeps across the 32-bit tick wrap while the other runs. Both
+  exit, both blocks are released and [esp-println](esp-println.md) emits
+  `TASK 2 WAKE 00000001 OK`. The application supplies ticks and task steps.
+- [Watcher probe](../tests/boards/sensecap-watcher/probe/main.blood)
+  checks both wheel directions, missed transitions and invalid states.
+  Expect `WATCHER BSP OK`. This probe never enables the expander, power
+  rails or display. See [board prerequisites](watcher.md) before any
+  hardware work. The existing application still uses ESP-IDF.
+- To exercise the [optional panel sequence](watcher-panel.md), add
+  `--panel-source "$PANEL_SOURCE"` to either package test or to a
+  `--with watcher` build. Set `PANEL_SOURCE` to the exact local upstream
+  source named in that guide. Only the generated data is used. No C
+  component or IDF library is built. The package test forces all 408
+  records into the linked board image. The ordinary probe drops the
+  unused table. Neither test executes board power sequencing in QEMU.

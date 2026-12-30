@@ -7,6 +7,7 @@
   <a href="docs/standalone.md">在 QEMU 启动</a> ·
   <a href="docs/build.md">ESP-IDF</a> ·
   <a href="docs/hal.md">原生 HAL</a> ·
+  <a href="docs/watcher.md">Watcher BSP</a> ·
   <a href="https://github.com/esp-blood/demos">示例</a> ·
   <a href="docs/architecture.md">架构设计</a> ·
   <a href="docs/roadmap.md">路线图</a> ·
@@ -34,6 +35,24 @@ QEMU 从 ESP32-S3 片上 ROM 开始执行，从虚拟 Flash 加载 [esp-rt](esp-
 和 [Blood 入口](tests/rt/hello/main.blood)。测试核对 UART 输出 `ESP-BLOOD S3 OK`
 和 CPU0 最终的程序计数器。示例镜像使用虚拟 Flash 零偏移地址，写入真实设备会覆盖引导程序。
 请仅在 QEMU 中使用。
+
+## 原生服务和 SenseCAP Watcher
+
+[esp-println](docs/esp-println.md) 负责 UART0 格式化输出。
+[esp-alloc](docs/esp-alloc.md) 管理调用方独占的片内 DRAM。
+[esp-rtos](docs/esp-rtos.md) 在 CPU0 上协作调度最多 8 个任务。
+[esp-backtrace](docs/esp-backtrace.md) 离线解析异常现场。
+准备好主机和独立工具链后，运行[集成测试](docs/standalone.md#native-packages)。
+
+```bash
+python3 tests/check-packages.py host
+python3 tests/check-packages.py esp32s3
+python3 tests/esp-backtrace/check.py
+```
+
+[Watcher BSP](docs/watcher.md) 已接入 I2C0、PCA9535 扩展器、按键、滚轮、PWM 背光和
+[SPI3 屏幕](docs/watcher-panel.md)。主机测试模拟寄存器，QEMU 板级测试验证滚轮解码和串口输出。
+屏幕初始化需额外提供指定版本的本地数据源。完整上电流程、触摸和独立运行的整机应用仍在开发中。
 
 ## 不用开发板，先跑通一次回调
 
@@ -77,16 +96,21 @@ out=$(mktemp -d)
 
 ## ESP32-S3 原生 HAL
 
-[硬件抽象层](docs/hal.md)用 Blood 实现了 38 个接口。两个 Xtensa 汇编函数负责实际的寄存器读写。
+[硬件抽象层](docs/hal.md)用 Blood 实现了 67 个接口。两个 Xtensa 汇编函数负责实际的寄存器读写。
 
 | 外设 | 当前范围 |
 | --- | --- |
-| [GPIO](docs/gpio-init.md) | 17 个候选引脚的输入、上下拉、推挽和开漏输出配置 |
+| [GPIO](docs/gpio-init.md) | 17 个默认和 9 个需显式确认的候选引脚的输入、上下拉、推挽和开漏输出配置 |
 | [定时器](docs/timer.md) | TIMG1/T1、54 位快照和低 32 位回绕计时 |
-| [I²C](docs/i2c.md) | I2C1 支持 100 和 400 kHz，单次寄存器事务最多读取 32 字节或写入 30 字节 |
+| [I²C](docs/i2c.md) | I2C0 支持寄存器访问。I2C1 支持 100 和 400 kHz，单次寄存器事务最多读取 32 字节或写入 30 字节 |
 | [SPI](docs/spi.md) | SPI2 模式 0、1 MHz、全双工，每次 CS0 有效期间传输 1 至 64 字节 |
+| [SPI DMA](docs/spi-dma.md) | SPI2 全双工传输，片内 DRAM 对齐缓冲区 4 至 4,092 字节 |
+| [QSPI](docs/qspi.md) | SPI3 单线或四线写入，每次最多 64 字节载荷 |
+| [I²S](docs/i2s.md) | I2S0 发送，16 kHz、16 位双声道 |
+| [ADC](docs/adc.md) | ADC1 通道 0–9，单次采集 12 位原始值 |
+| [RMT](docs/rmt.md) | TX0 每次最多发送 47 对脉冲 |
 | [UART](docs/uart.md) | UART0 轮询收发、等待发送结束，可选 115200 8N1 初始化 |
-| [PWM](docs/pwm.md) | LEDC 定时器 0、通道 0，10 位占空比 |
+| [PWM](docs/pwm.md) | 8 个 LEDC 通道、4 个定时器、10 位占空比 |
 | [DMA](docs/dma.md) | GDMA 通道对 0，片内 DRAM 对齐复制 4 至 4,092 字节 |
 
 [配置工具链路径](docs/hal.md#build-and-check)后，运行主机测试，检查两种链接方式，再构建精简静态库。
@@ -101,13 +125,14 @@ out=$(mktemp -d)
 
 [纯 Blood 调用示例](tests/hal/client/probe.blood)从应用入口链接到 GPIO 寄存器读取函数，
 无需 IDF 或 libc 符号。[精简模式](docs/native-hal.md)适用于无需动态分配的调用。
-应用必须独占所用的引脚和外设。Watcher 示例固件继续使用 ESP-IDF。
+应用必须独占所用的引脚和外设。SPI DMA、I²S 和内存复制共用 GDMA OUT0，必须串行使用。
+Watcher 示例固件继续使用 ESP-IDF。
 
 ## 仓库分工
 
 | 仓库 | 内容 |
 | --- | --- |
-| [esp-blood](https://github.com/esp-blood/esp-blood) | 编译器准备、esp-pac、esp-rt、原生 HAL、CMake 集成和测试 |
+| [esp-blood](https://github.com/esp-blood/esp-blood) | 编译器准备、esp-pac、esp-rt、原生 HAL、运行时服务、BSP、CMake 集成和测试 |
 | [demos](https://github.com/esp-blood/demos) | 应用示例、板级输入、固件检查和真机测试记录 |
 
 [SenseCAP Watcher 示例](https://github.com/esp-blood/demos/tree/main/examples/watcher)

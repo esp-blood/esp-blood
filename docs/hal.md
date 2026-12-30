@@ -1,6 +1,6 @@
 # ESP32-S3 native HAL
 
-One [Blood package](../esp-hal/esp32s3) implements 38 scalar functions.
+One [Blood package](../esp-hal/esp32s3) implements 67 scalar functions.
 The [PAC](pac.md) supplies checked register addresses and field masks.
 The HAL uses two Xtensa assembly functions for ordered 32-bit register access.
 The driver's register logic has no ESP-IDF driver dependency. The
@@ -11,21 +11,30 @@ must provide. All results below are host tests and static link checks.
 
 | Module | Functions | Scope and prerequisites |
 | --- | ---: | --- |
-| [GPIO setup](gpio-init.md) and [levels](gpio.md) | 4 | Configure 17 candidate pads, read or write 33 candidate pads after configuration. Check the board before assigning any pad. |
+| [GPIO setup](gpio-init.md) and [levels](gpio.md) | 6 | Configure 17 default or 9 additional opt-in pads, read or write 33 candidate pads after configuration. Check the board before assigning any pad. |
 | [Timer](timer.md) | 6 | Start, stop and capture TIMG1 timer 1. The platform keeps the shared group clock active and releases reset. |
 | [Controller gates](gates.md) | 2 | Enable and pulse reset for an idle I2C1 or SPI2 under exclusive clock control. |
 | [Signal matrix](matrix.md) | 2 | Connect prepared pads to I2C1 or SPI2. Duplicate or unsupported pad numbers fail before register access. |
 | [I²C](i2c.md) | 8 | I2C1 at 100 or 400 kHz. One eight-bit register index, 1 to 32 bytes read or 1 to 30 bytes written. |
 | [SPI](spi.md) | 6 | SPI2 mode 0 at 1 MHz. One CS0 assertion covers 1 to 64 bytes of full-duplex data. |
+| [I2C0](i2c.md) | 5 | Gate, route, initialize and read or write a single register byte. |
+| [SPI DMA](spi-dma.md) | 1 | Synchronous SPI2 full-duplex, 4–4,092 aligned bytes and two descriptors. |
+| [QSPI](qspi.md) | 6 | SPI3 modes 0 and 3, single or quad output, 64-byte FIFO. |
+| [I²S](i2s.md) | 3 | I2S0 master transmit, 16 kHz Philips stereo, 16-bit samples, one descriptor. |
+| [ADC](adc.md) | 3 | ADC1 channels 0–9. Raw one-shot samples without calibration. |
+| [RMT](rmt.md) | 5 | TX0 sends 1–47 pulse pairs followed by a terminator. Reserve RMT exclusively. |
 | [UART](uart.md) | 4 | Poll UART0 for TX, RX or drain. Optional 115200 8N1 setup discards queued input. |
-| [PWM](pwm.md) | 4 | LEDC timer 0 and channel 0. Reserve the entire controller before reset. |
+| [PWM](pwm.md) | 8 | Eight LEDC channels share four timers. Legacy calls use channel and timer zero. |
 | [DMA](dma.md) | 2 | Internal DRAM copies using GDMA pair 0, trigger 9 and two caller-owned descriptors. |
 
 The design follows the separation of peripheral ownership, routing and
 drivers in [esp-hal](https://github.com/esp-rs/esp-hal/tree/2332dba50b78db7cb5c64eeecbde4b3560f188e5/esp-hal/src).
 In this version, the caller must reserve resources and serialize access
 across cores, tasks and interrupt handlers. These functions cannot detect
-another owner. Never take over a peripheral from the Watcher BSP.
+another owner. SPI2 DMA and memory copies use both directions of GDMA
+channel 0. I2S0 uses OUT0. Serialize these operations through completion
+and recovery. A failed stop can leave buffers owned by the device.
+Never take over a peripheral from the [Watcher BSP](watcher.md).
 
 For I2C1 and SPI2, first choose verified pads and configure their idle levels
 under GPIO control. Then enable and reset the idle controller, initialize
@@ -69,14 +78,14 @@ required by the library.
 
 - [Host suites](../tests/hal) run against ordinary exports and the native
   entry declarations with simulated memory services. Each profile runs
-  nine Blood unit tests and ten C harnesses. The host runtime still
+  ten Blood unit tests and sixteen C harnesses. The host runtime still
   provides trap diagnostics for these checks.
-- The [target checks](../tests/check-hal.sh) force all 38 exports into the
+- The [target checks](../tests/check-hal.sh) force all 67 exports into the
   link, check the memory routines and compare dependency requirements.
   The standard relocatable object with unused sections and symbol records
   removed retains 4,460 bytes of `.tbss` and a reference to `free`.
-- The native final link with `-nostdlib` retained all 38 operations in
-  6,958 bytes of text, with zero data, BSS, TLS or undefined symbols.
+- The native final link with `-nostdlib` retained all 67 operations in
+  15,370 bytes of text, with zero data, BSS, TLS or undefined symbols.
   A second link rooted only the [Blood caller](../tests/hal/client/probe.blood)
   and retained a 114-byte GPIO read path. Both use the pinned toolchain.
   These sizes describe link probes without board startup code.

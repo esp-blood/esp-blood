@@ -1,7 +1,7 @@
 # Allocation-free ESP32-S3 HAL profile
 
 This opt-in profile packages the HAL's scalar entry points for static linking
-without a vendor runtime. The default SDK and Watcher builds retain the
+without a vendor runtime. The default SDK and the ESP-IDF Watcher demo retain the
 normal Blood runtime. No hardware is required for the link checks.
 
 With the pinned Blood and Espressif LLVM installations in the
@@ -34,6 +34,13 @@ in a temporary package. The compiler keeps these symbols hidden. Typed
 each HAL entry and its transitive dependencies and drops the temporary
 root function. No compiler patches, allocator stubs or trap substitutions
 are used.
+
+The [ABI helper](../tools/bare.py) also packages the optional
+[services and BSP](standalone.md#native-packages). Only the module's own
+compiler-generated private helper labels and, for Watcher, read-only
+`qconst_val_` constants with a 32-digit hexadecimal suffix become local.
+The checker compares the remaining global definitions and imports with
+each package's declared interface.
 
 The build rejects missing entry points, thread-local storage, unexpected
 global functions and unresolved imports. It also forces a final

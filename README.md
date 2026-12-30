@@ -7,6 +7,7 @@
   <a href="docs/standalone.md">Boot in QEMU</a> ·
   <a href="docs/build.md">ESP-IDF</a> ·
   <a href="docs/hal.md">Native HAL</a> ·
+  <a href="docs/watcher.md">Watcher BSP</a> ·
   <a href="https://github.com/esp-blood/demos">Demos</a> ·
   <a href="docs/architecture.md">Architecture</a> ·
   <a href="docs/roadmap.md">Roadmap</a> ·
@@ -36,6 +37,27 @@ the [Blood entry](tests/rt/hello/main.blood) from virtual flash. The test
 checks the UART line `ESP-BLOOD S3 OK` and CPU0's final program counter.
 The sample image targets virtual flash offset zero. Writing it to a board
 would replace the bootloader. Keep it in QEMU.
+
+## Native services and SenseCAP Watcher
+
+[esp-println](docs/esp-println.md) formats UART0 output.
+[esp-alloc](docs/esp-alloc.md) manages a caller-owned DRAM arena.
+[esp-rtos](docs/esp-rtos.md) schedules up to eight cooperative tasks on CPU0.
+[esp-backtrace](docs/esp-backtrace.md) decodes captured fault frames offline.
+Run the [integration checks](docs/standalone.md#native-packages) with the host
+and standalone toolchains.
+
+```bash
+python3 tests/check-packages.py host
+python3 tests/check-packages.py esp32s3
+python3 tests/esp-backtrace/check.py
+```
+
+The [Watcher BSP](docs/watcher.md) connects I2C0, the PCA9535 expander,
+button, wheel, PWM backlight and [SPI3 display](docs/watcher-panel.md).
+The host simulates registers. The QEMU board probe tests wheel decoding and
+UART output. Panel startup requires a separate, pinned local data source.
+Power sequencing, touch and a complete IDF-free application still need work.
 
 ## Try a callback without hardware
 
@@ -82,17 +104,22 @@ required callback and directory layout.
 
 ## Native ESP32-S3 HAL
 
-The [HAL](docs/hal.md) implements 38 entry points in Blood. Two small
+The [HAL](docs/hal.md) implements 67 entry points in Blood. Two small
 Xtensa assembly functions perform the actual register loads and stores.
 
 | Peripheral | Current scope |
 | --- | --- |
-| [GPIO](docs/gpio-init.md) | Digital inputs, pulls, push-pull and open-drain outputs on 17 candidate pads |
+| [GPIO](docs/gpio-init.md) | Digital inputs, pulls, push-pull and open-drain outputs on 17 default and 9 opt-in pads |
 | [Timer](docs/timer.md) | TIMG1/T1, 54-bit capture and elapsed ticks across a low-word wrap |
-| [I²C](docs/i2c.md) | I2C1 at 100 or 400 kHz, read up to 32 bytes or write up to 30 per register transaction |
+| [I²C](docs/i2c.md) | I2C0 register access and I2C1 at 100 or 400 kHz, read up to 32 bytes or write up to 30 per register transaction |
 | [SPI](docs/spi.md) | SPI2 mode 0, 1 MHz, full-duplex, 1 to 64 bytes per CS0 assertion |
+| [SPI DMA](docs/spi-dma.md) | SPI2 full-duplex, 4 to 4,092 bytes of aligned internal DRAM |
+| [QSPI](docs/qspi.md) | SPI3 single or quad writes with up to 64 payload bytes |
+| [I²S](docs/i2s.md) | I2S0 transmit, 16 kHz, 16-bit stereo |
+| [ADC](docs/adc.md) | ADC1 channels 0–9, raw 12-bit one-shot samples |
+| [RMT](docs/rmt.md) | TX0 sends up to 47 pulse pairs |
 | [UART](docs/uart.md) | UART0 polling, RX, TX, drain and optional 115200 8N1 initialization |
-| [PWM](docs/pwm.md) | LEDC timer 0 and channel 0, 10-bit duty |
+| [PWM](docs/pwm.md) | 8 LEDC channels, 4 timers and 10-bit duty |
 | [DMA](docs/dma.md) | GDMA pair 0, aligned internal DRAM copies of 4 to 4,092 bytes |
 
 With the [toolchains on PATH](docs/hal.md#build-and-check), run the host
@@ -110,13 +137,14 @@ The [Blood-only client](tests/hal/client/probe.blood) links through the HAL
 to the GPIO register read with no IDF or libc symbols. The
 [native profile](docs/native-hal.md) applies to allocation-free calls.
 The application must reserve pins and peripherals for exclusive use.
+Serialize SPI DMA, I²S and memory copies because they share GDMA OUT0.
 Firmware for the Watcher demo still uses ESP-IDF.
 
 ## Find the right repository
 
 | Repository | What belongs there |
 | --- | --- |
-| [esp-blood](https://github.com/esp-blood/esp-blood) | Compiler setup, esp-pac, esp-rt, native HAL, CMake integration and tests |
+| [esp-blood](https://github.com/esp-blood/esp-blood) | Compiler setup, esp-pac, esp-rt, native HAL, services, BSP, CMake integration and tests |
 | [demos](https://github.com/esp-blood/demos) | Applications, board inputs, firmware checks, and physical test records |
 
 Start with the [SenseCAP Watcher demo](https://github.com/esp-blood/demos/tree/main/examples/watcher)

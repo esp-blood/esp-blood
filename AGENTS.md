@@ -34,7 +34,9 @@ within the owner's authorization.
   the [activated IDF environment](docs/build.md) to run
   `./tests/check-sdk.sh esp32s3`. Check the actual archive and callback symbols.
   Test consumer changes against an explicit commit in the demos repository.
-  Keep all board-specific builds, tests, and observations there.
+  Keep applications, board firmware builds, and physical observations there.
+  Shared board drivers belong under `boards/` with their SDK contract tests
+  in `tests/boards/`. Do not import a demo or a component tree into the SDK.
 - For native peripheral changes, follow the [HAL guide](docs/hal.md). Run
   `./tests/check-hal.sh host`, `./tests/check-hal.sh esp32s3` and
   `./tests/check-hal.sh native`. For native runtime or compiler changes,
@@ -48,6 +50,10 @@ within the owner's authorization.
   and run `python3 tests/check-rt.py`. Check the actual application image,
   negative cases, emulated UART and CPU0 PC. Report QEMU separately from
   physical tests. Keep the offset-zero fixture off devices.
+- For native packages and board drivers run `python3 tests/check-packages.py host`
+  and `python3 tests/check-packages.py esp32s3`. Follow the [standalone guide](docs/standalone.md#native-packages)
+  to check the optional panel profile. Run `python3 tests/esp-backtrace/check.py`
+  for startup, capture or decoder changes.
 - A device write requires current authorization, board identity, revision, and
   confirmed port. Never infer identity from a serial path. Never erase by default.
   Record only sanitized observations with image and source identity.
