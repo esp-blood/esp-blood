@@ -34,7 +34,7 @@ the C → Blood → C call. Target inspection checks machine type and symbols.
 Neither check can qualify a device. See the [build guide](build.md).
 
 The [ESP32-S3 HAL](hal.md) is a second path. One Blood package owns GPIO,
-TIMG1/T1, I2C0/1, SPI2/3, UART0, LEDC PWM, GDMA, I2S0 transmit, ADC1,
+TIMG1/T1, I2C0/1, SPI2/3, UART0, LEDC PWM, GDMA, I2S0 transmit and input level, octal PSRAM, ADC1,
 RMT transmit, clock gates and signal routing. All drivers share
 a single memory service implemented by two Xtensa assembly functions.
 The standard profile uses the Blood runtime. The [native profile](native-hal.md)
@@ -70,7 +70,7 @@ when a testable consumer exists. Current implementation is limited to the paths 
 | Layer | Proposed packages or location | Responsibility |
 | --- | --- | --- |
 | Applications | `esp-blood/demos` | User interaction, state, rendering, and task policy. |
-| Boards | `boards/` | Pin and power data by revision, safe initialization, bus ownership, and teardown. Watcher currently covers the expander, wheel, backlight and SPI3 panel path. I2C1 polls the SPD2010 for a touch point. |
+| Boards | `boards/` | Pin and power data by revision, safe initialization, bus ownership, and teardown. Watcher currently covers the expander, wheel, backlight and SPI3 panel path. I2C1 polls the SPD2010 for a touch point. I2C0 also controls the power latch and audio codecs. Applications reserve DMA and mapped PSRAM explicitly. |
 | Portable contracts | `embedded/` | Blood services for GPIO, time, I/O, storage, graphics, and events. A caller supplies providers. Tests use deterministic substitutes. |
 | SDK path | `esp-idf/` | Generate allowlisted declarations for `sys`, implement typed drivers in `hal`, compose network, storage, and event services in `svc`. IDF owns startup and FreeRTOS. |
 | Bare-metal path | `esp-pac/`, `esp-hal/`, `esp-rt/`, `esp-rtos/`, `esp-radio/` | Generate register access, implement startup, ROM calls, drivers, synchronization, optional scheduling, and eligible radio adapters. |

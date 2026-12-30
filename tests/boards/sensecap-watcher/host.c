@@ -7,7 +7,25 @@
 #include <stdio.h>
 #include "watcher.h"
 
+extern int testing_recovery;
+void recovery_tests(void);
+int32_t recovery_claim(int32_t, int32_t, int32_t, int32_t);
+int32_t recovery_read(int32_t);
+int32_t recovery_route(int);
+int testing_battery;
+void battery_tests(void);
+int32_t battery_read(int32_t, int32_t, int32_t);
+int32_t battery_write(int32_t, int32_t, int32_t, int32_t);
+int testing_audio;
+void audio_tests(void);
+int32_t audio_read(int32_t, int32_t, int32_t);
+int32_t audio_write(int32_t, int32_t, int32_t, int32_t);
+int32_t audio_claim(int32_t, int32_t, int32_t, int32_t);
 void touch_tests(void);
+void mic_tests(void);
+int32_t mic_claim(int32_t);
+int32_t mic_read(int32_t, int32_t);
+int32_t mic_write(int32_t, int32_t, int32_t);
 int32_t touch_claim(int32_t pin, int32_t initial, int32_t od, int32_t pull);
 int32_t touch_line(int32_t pin);
 
@@ -42,9 +60,11 @@ static int32_t reply(int value)
 
 int32_t esp32s3_gpio_claim_output(int32_t pin, int32_t initial, int32_t od, int32_t pull)
 {
+    if (testing_recovery) return recovery_claim(pin, initial, od, pull);
 #ifdef WATCHER_PANEL_TEST
     if (testing_panel) return panel_claim_output(pin, initial, od, pull);
 #endif
+    if (testing_audio) return audio_claim(pin, initial, od, pull);
     if (pin == TOUCH_SDA || pin == TOUCH_SCL) return touch_claim(pin, initial, od, pull);
     if (pin == LIGHT) {
         assert(calls == 1 && !initial && !od && !pull);
@@ -57,12 +77,14 @@ int32_t esp32s3_gpio_claim_output(int32_t pin, int32_t initial, int32_t od, int3
 
 int32_t esp32s3_gpio_claim_input(int32_t pin, int32_t pull)
 {
+    if (pin == 15) return mic_claim(pull);
     assert(calls < 2 && pin == (calls ? KNOB_B : KNOB_A) && !pull);
     return reply(0);
 }
 
 int32_t esp32s3_gpio_read(int32_t pin)
 {
+    if (testing_recovery) return recovery_read(pin);
     if (pin == TOUCH_SDA || pin == TOUCH_SCL) return touch_line(pin);
     if (pin == SCL || pin == SDA) {
         assert(calls >= 2 && calls <= 3);
@@ -74,24 +96,31 @@ int32_t esp32s3_gpio_read(int32_t pin)
 
 int32_t esp32s3_i2c0_enable(void)
 {
+    if (testing_recovery) return recovery_route(1);
     assert(calls == 4);
     return reply(0);
 }
 
 int32_t esp32s3_i2c0_init(int32_t xtal, int32_t hz)
 {
+    if (testing_recovery) { assert(xtal == 40000000 && hz == 400000); return recovery_route(2); }
     assert(calls == 5 && xtal == 40000000 && hz == 400000);
     return reply(0);
 }
 
 int32_t esp32s3_i2c0_route(int32_t scl, int32_t sda)
 {
+    if (testing_recovery) { assert(scl == SCL && sda == SDA); return recovery_route(3); }
     assert(calls == 6 && scl == SCL && sda == SDA);
     return reply(0);
 }
 
 int32_t esp32s3_i2c0_read_reg(int32_t addr, int32_t reg, int32_t polls)
 {
+    assert(!testing_recovery);
+    if (testing_battery) return battery_read(addr, reg, polls);
+    if (testing_audio) return audio_read(addr, reg, polls);
+    if (addr == 0x14) return mic_read(reg, polls);
     assert(addr == EXP && reg >= 0 && reg < 8 && polls == BUDGET);
     // Simulate readback changing after a successful write.
     return reply(registers[reg] ^ (writes && reg == mismatch ? 1 : 0));
@@ -99,6 +128,10 @@ int32_t esp32s3_i2c0_read_reg(int32_t addr, int32_t reg, int32_t polls)
 
 int32_t esp32s3_i2c0_write_reg(int32_t addr, int32_t reg, int32_t value, int32_t polls)
 {
+    assert(!testing_recovery);
+    if (testing_battery) return battery_write(addr, reg, value, polls);
+    if (testing_audio) return audio_write(addr, reg, value, polls);
+    if (addr == 0x14) return mic_write(reg, value, polls);
     assert(addr == EXP && polls == BUDGET && (reg == 3 || reg == 7));
     if (reg == 7) assert((registers[3] & 2) && value == (registers[7] & ~2));
     if (reg == 3) assert(value == (registers[3] | 2));
@@ -266,6 +299,14 @@ int main(void)
     wheel();
     backlight();
     touch_tests();
+    mic_tests();
+    recovery_tests();
+    testing_battery = 1;
+    battery_tests();
+    testing_battery = 0;
+    testing_audio = 1;
+    audio_tests();
+    testing_audio = 0;
 #ifdef WATCHER_PANEL_TEST
     testing_panel = 1;
     panel_tests();

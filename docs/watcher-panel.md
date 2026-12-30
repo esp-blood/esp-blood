@@ -57,7 +57,27 @@ Each operation sends CASET and RASET (PASET) with inclusive big-endian
 endpoints, then RAMWR. Headers carry an 8-bit opcode and a 24-bit address
 `command << 8` on one wire. Opcode `0x02` uses single-wire parameters.
 Opcode `0x32` uses four data lines for tightly packed RGB565, high byte first.
-Each window fits the 64-byte SPI3 FIFO. Applications split larger regions.
+Each small window fits the 64-byte SPI3 FIFO.
+
+## Solid rectangles
+
+Call `watcher_panel_rect(x, y, width, height, rgb565, polls)` for a solid
+fill up to the entire screen. Pass positive dimensions and a color in
+`0x0000..0xffff`. The driver clips signed coordinates to the 412 × 412
+display. A valid rectangle outside the display returns zero without I/O.
+The small fill and span APIs retain their strict bounds.
+
+One visible rectangle uses one CASET, one RASET and one RAMWR.
+The [SPI3 driver](qspi.md#repeating-a-word) repeats the swapped RGB565
+value without a framebuffer. CS stays low across RAMWR data chunks,
+following Espressif's
+[color transfer](https://github.com/espressif/esp-idf/blob/7101770dc6db2667b3c477cc31365dd1acd6db4e/components/esp_lcd/spi/esp_lcd_panel_io_spi.c#L320-L412).
+Use a polling budget large enough for a full 16,384-pixel chunk.
+The [host integration test](../tests/boards/sensecap-watcher/integration.c)
+checks the three commands, RGB565 byte order, final partial chunk and
+failure paths. A full screen takes 13 SPI3 launches in this model.
+Check visible output across chunk boundaries and measure elapsed time
+on the board.
 
 ## Optional startup input and host replay
 
@@ -71,7 +91,10 @@ python3 tools/watcher_panel.py "$PANEL_SOURCE" "$work/watcher"
 ./tools/build-library.sh host watcher "$work/watcher" "$work/host"
 cc -std=c11 -Wall -Wextra -Werror -DWATCHER_PANEL_TEST -DWATCHER_PANEL_INIT_TEST \
   -I "$work/host" tests/boards/sensecap-watcher/host.c \
-  tests/boards/sensecap-watcher/panel.c tests/boards/sensecap-watcher/touch.c "$work/host/libwatcher.a" -o "$work/replay"
+  tests/boards/sensecap-watcher/panel.c tests/boards/sensecap-watcher/touch.c \
+  tests/boards/sensecap-watcher/battery.c tests/boards/sensecap-watcher/audio.c \
+  tests/boards/sensecap-watcher/mic.c tests/boards/sensecap-watcher/recovery.c \
+  "$work/host/libwatcher.a" -o "$work/replay"
 "$work/replay"
 ```
 

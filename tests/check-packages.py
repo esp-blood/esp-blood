@@ -83,6 +83,7 @@ def host(work, panel_source):
     out = work / "watcher"
     run(BUILD, "host", "watcher", src, out)
     run("cc", *FLAGS, *flags, "-I", out, TEST / "host.c", TEST / "panel.c", TEST / "touch.c",
+        TEST / "battery.c", TEST / "audio.c", TEST / "mic.c", TEST / "recovery.c",
         out / "libwatcher.a", "-o", out / "host")
     run(out / "host")
     run("cc", *FLAGS, "-I", out, "-I", hal, TEST / "integration.c",

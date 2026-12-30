@@ -10,13 +10,13 @@ Electrical measurements are pending.
 
 - Match the actual PCB, SoC package and wiring to the
   [Seeed pin definitions](https://github.com/Seeed-Studio/SenseCAP-Watcher-Firmware/blob/8e37f7ccd3d836bb99f483e0f6e74e8252406644/components/sensecap-watcher/include/sensecap-watcher.h).
-  Use stable independent power. The BSP does not establish battery hold,
-  configure a charger or replay the vendor's system power sequence.
+  Use stable independent power. The system hold changes only on explicit request.
+  The BSP leaves the charger configuration alone.
 - Reserve pads and controllers after boot. Serialize complete calls, including
   all reads and writes to the shared expander. No other task, interrupt, core
   or I²C master may update its state during a call. The BSP has no owner table
   or lock. Check the [GPIO requirements](gpio-init.md) before attaching.
-- The board functions below use signed 32-bit arguments and results. Setup
+- Status and control arguments use signed 32-bit values. DMA addresses and lengths use unsigned words. Setup
   and control return 0 on success. Stop on the first error. A failure can leave pads,
   controllers or outputs partially configured. Review the state and follow
   [I²C recovery](i2c.md) before retrying a failed transaction.
@@ -68,6 +68,31 @@ The sign follows the PCNT edge and level actions in the reference
 `bsp_knob.c` at `e9305c77`. Polling can miss edges and has no hardware glitch
 filter. Debounce and calibration of direction and counts per detent belong
 to the application.
+
+## Battery and system power
+
+The [power driver](../boards/sensecap-watcher/battery.blood) shares I2C0 with
+the button, [speaker](watcher-audio.md) and [microphone](watcher-mic.md).
+Serialize complete calls. Use [bus recovery](watcher-recovery.md) after an
+interrupted read. Never replay a failed write without first inspecting the
+actual latch and direction. Pass a polling budget from 1 through 65,535.
+
+- `watcher_battery_status(polls)` reads the [PCA9535](https://www.ti.com/lit/ds/symlink/pca9535.pdf)
+  input directions, polarity and levels. The result encodes VBUS in bit 0,
+  asserted /CHRG in bit 1, asserted /DONE in bit 2 and the physical P1.5
+  level in bit 3. Negative values signal failure. Mask off bit 3 for the UI.
+  The [Seeed schematic](https://github.com/Seeed-Studio/OSHW-SenseCAP-Watcher/blob/3ca69aefa8441f57d38993a39df714048633d032/Hardware/SenseCAP_Watcher_v1.0_SCH.pdf#page=4)
+  and BSP disagree about P1.5 and the charging helper. Preserve raw status.
+  Neither a cell-presence flag nor state of charge is available.
+- `watcher_battery_raw(polls)` reserves ADC1 and GPIO3 after strapping.
+  Start TIMG1/T1 with APB divided by 80. Allow the P1.7 divider to settle.
+  The [raw ADC sample](adc.md) has no millivolt calibration. The driver
+  restores the original gate settings. Stop on −9 and inspect the divider
+  after recovering the bus because its state is then uncertain.
+- `watcher_battery_hold(enable, polls)` preloads P1.2 and configures it
+  as an output. Pass 1 to request continued battery power or 0 to release.
+  Releasing the hold on battery alone can cut power immediately. See the
+  [Seeed implementation](https://github.com/Seeed-Studio/SenseCAP-Watcher-Firmware/blob/8e37f7ccd3d836bb99f483e0f6e74e8252406644/components/sensecap-watcher/sensecap-watcher.c#L350-L353).
 
 ## LCD power and backlight
 

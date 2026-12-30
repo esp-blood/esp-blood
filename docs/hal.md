@@ -1,6 +1,6 @@
 # ESP32-S3 native HAL
 
-One [Blood package](../esp-hal/esp32s3) implements 69 scalar functions.
+One [Blood package](../esp-hal/esp32s3) implements 76 scalar functions.
 The [PAC](pac.md) supplies checked register addresses and field masks.
 The HAL uses two Xtensa assembly functions for ordered 32-bit register access.
 The driver's register logic has no ESP-IDF driver dependency. The
@@ -19,8 +19,9 @@ must provide. All results below are host tests and static link checks.
 | [SPI](spi.md) | 6 | SPI2 mode 0 at 1 MHz. One CS0 assertion covers 1 to 64 bytes of full-duplex data. |
 | [I2C0](i2c.md) | 5 | Gate, route, initialize and read or write a single register byte. |
 | [SPI DMA](spi-dma.md) | 1 | Synchronous SPI2 full-duplex, 4–4,092 aligned bytes and two descriptors. |
-| [QSPI](qspi.md) | 6 | SPI3 modes 0 and 3, single or quad output, 64-byte FIFO. |
-| [I²S](i2s.md) | 3 | I2S0 master transmit, 16 kHz Philips stereo, 16-bit samples, one descriptor. |
+| [QSPI](qspi.md) | 7 | SPI3 modes 0 and 3, single or quad output, 64-byte FIFO with hardware repeat for solid fills. |
+| [I²S](i2s.md) | 4 | I2S0 master transmit, 16 kHz Philips stereo, 16-bit samples and a [bounded RX measurement](watcher-mic.md). |
+| [Octal PSRAM](psram.md) | 5 | SPI1 mode and data access followed by exclusive [CPU0 mapping](psram-map.md). |
 | [ADC](adc.md) | 3 | ADC1 channels 0–9. Raw one-shot samples without calibration. |
 | [RMT](rmt.md) | 5 | TX0 sends 1–47 pulse pairs followed by a terminator. Reserve RMT exclusively. |
 | [UART](uart.md) | 4 | Poll UART0 for TX, RX or drain. Optional 115200 8N1 setup discards queued input. |
@@ -78,16 +79,16 @@ required by the library.
 
 - [Host suites](../tests/hal) run against ordinary exports and the native
   entry declarations with simulated memory services. Each profile runs
-  ten Blood unit tests and sixteen C harnesses. The host runtime still
+  ten Blood unit tests and nineteen C harnesses. The host runtime still
   provides trap diagnostics for these checks.
-- The [target checks](../tests/check-hal.sh) force all 69 exports into the
+- The [target checks](../tests/check-hal.sh) force all 76 exports into the
   link, check the memory routines and compare dependency requirements.
   The standard relocatable object with unused sections and symbol records
   removed retains 4,460 bytes of `.tbss` and a reference to `free`.
-- The native final link with `-nostdlib` retained all 69 operations in
-  15,514 bytes of text, with zero data, BSS, TLS or undefined symbols.
+- The native final link with `-nostdlib` retained all 76 operations in
+  21,098 bytes of text, with zero data, BSS, TLS or undefined symbols.
   A second link rooted only the [Blood caller](../tests/hal/client/probe.blood)
-  and retained a 114-byte GPIO read path. Both use the pinned toolchain.
+  and retained a 134-byte GPIO read path. Both use the pinned toolchain.
   These sizes describe link probes without board startup code.
 - The [fault probe](../tests/check-native-hal.sh) checks the compiler's
   generated Xtensa trap instruction in a disposable test entry. The trap test runs offline. Board observations are in the

@@ -57,7 +57,9 @@ python3 tests/esp-backtrace/check.py
 面向一台配备 32 MiB Flash 的 ESP32-S3 v0.2 设备。
 [原生示例](https://github.com/esp-blood/demos/blob/main/docs/native.md)已在这台设备上从 Flash 启动，
 显示界面并响应滚轮和按键。I2C1 轮询[触摸控制器](docs/watcher.md#capacitive-touch)。
-PCB 版本未知，电池管理尚未实现。
+BSP 还提供[电源状态与电池供电保持](docs/watcher.md#battery-and-system-power)、
+[低音量播放](docs/watcher-audio.md)和按需执行的[麦克风电平检测](docs/watcher-mic.md)。
+实物 PCB 版本未知。发布前请核对[验收清单](docs/qualification.md)。
 
 ## 不用开发板，先跑通一次回调
 
@@ -101,7 +103,7 @@ out=$(mktemp -d)
 
 ## ESP32-S3 原生 HAL
 
-[硬件抽象层](docs/hal.md)用 Blood 实现了 69 个接口。两个 Xtensa 汇编函数负责实际的寄存器读写。
+[硬件抽象层](docs/hal.md)用 Blood 实现了 76 个接口。两个 Xtensa 汇编函数负责实际的寄存器读写。
 
 | 外设 | 当前范围 |
 | --- | --- |
@@ -110,8 +112,9 @@ out=$(mktemp -d)
 | [I²C](docs/i2c.md) | I2C0 支持寄存器访问。I2C1 支持 100 和 400 kHz，单次寄存器事务最多读取 32 字节或写入 30 字节 |
 | [SPI](docs/spi.md) | SPI2 模式 0、1 MHz、全双工，每次 CS0 有效期间传输 1 至 64 字节 |
 | [SPI DMA](docs/spi-dma.md) | SPI2 全双工传输，片内 DRAM 对齐缓冲区 4 至 4,092 字节 |
-| [QSPI](docs/qspi.md) | SPI3 单线或四线写入，每次最多 64 字节载荷 |
-| [I²S](docs/i2s.md) | I2S0 发送，16 kHz、16 位双声道 |
+| [QSPI](docs/qspi.md) | SPI3 单线或四线写入，支持 RGB565 纯色填充 |
+| [I²S](docs/i2s.md) | I2S0 发送，16 kHz、16 位双声道，支持限时接收并检测电平 |
+| [PSRAM](docs/psram-map.md) | 针对一种 S3 配置，支持 SPI1 探测与 CPU0 缓存映射，适配 8 MiB 八线 AP 内存 |
 | [ADC](docs/adc.md) | ADC1 通道 0–9，单次采集 12 位原始值 |
 | [RMT](docs/rmt.md) | TX0 每次最多发送 47 对脉冲 |
 | [UART](docs/uart.md) | UART0 轮询收发、等待发送结束，可选 115200 8N1 初始化 |

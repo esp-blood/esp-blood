@@ -181,6 +181,7 @@ static void transfer(int count, int quad)
     const int command = quad ? 255 : 2;
     const int address = quad ? 0xffffff : 0xa52c01;
     ready();
+    expect('r', MISC, 6);
     expect('w', CLEAR, DONE | TX_ERR | RX_ERR);
     expect('w', ADDR, (uint32_t)address << 8);
     expect('w', USER2, (7u << 28) | (1u << 27) | command);
@@ -228,6 +229,19 @@ static void failures(void)
     result(esp32s3_qspi_stage(16, 0), -1);
     result(esp32s3_qspi_send(0), -1);
     result(esp32s3_qspi_send(65536), -1);
+    result(esp32s3_qspi_repeat16(256, 0, 0, 1, 1), -1);
+    result(esp32s3_qspi_repeat16(0, -1, 0, 1, 1), -1);
+    result(esp32s3_qspi_repeat16(0, 0, -1, 1, 1), -1);
+    result(esp32s3_qspi_repeat16(0, 0, 65536, 1, 1), -1);
+    result(esp32s3_qspi_repeat16(0, 0, 0, 0, 1), -1);
+    result(esp32s3_qspi_repeat16(0, 0, 0, INT32_MIN, 1), -1);
+    result(esp32s3_qspi_repeat16(0, 0, 0, 1, 0), -1);
+    result(esp32s3_qspi_repeat16(0, 0, 0, 1, 65536), -1);
+    idle(USR);
+    result(esp32s3_qspi_repeat16(0, 0, 0, 1, 1), -3);
+    ready();
+    expect('r', MISC, 1u << 30);
+    result(esp32s3_qspi_prepare(0, 0, 0, 0), -3);
     expect('r', CLK_EN, 0);
     result(esp32s3_qspi_prepare(0, 0, 0, 0), -3);
     expect('r', CLK_EN, SPI3);

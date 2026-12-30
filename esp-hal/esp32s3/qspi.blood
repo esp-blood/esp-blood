@@ -9,6 +9,8 @@ priv const QSPI_QUAD: u32 = QSPI_SINGLE | (1u32 << 13u32)
 priv const QSPI_FAULTS: u32 = PAC_SPI3_MST_RX_AFIFO_WFULL_ERR_INT_RAW_MASK
     | PAC_SPI3_MST_TX_AFIFO_REMPTY_ERR_INT_RAW_MASK
 priv const QSPI_DONE: u32 = PAC_SPI3_TRANS_DONE_INT_RAW_MASK
+// ESP32-S3 TRM v1.8 §30.12, SPI3_MISC.CS_KEEP_ACTIVE.
+priv const QSPI_KEEP_CS: u32 = 1u32 << 30u32
 
 // ESP-IDF v6.0.2 components/soc/esp32s3/register/soc/system_reg.h.
 // Avoid touching the peripheral while gated or held in reset.
@@ -100,13 +102,11 @@ priv fn qspi_word(index: i32) -> u32 {
     PAC_SPI3_W0 + ((index.to_u32() & 15u32) << 2u32)
 }
 
-/// Prepare one zero-filled frame. Count excludes the 8-bit command and
-/// 24-bit address. For a header alone, set both count and quad to zero.
-@export("esp32s3_qspi_prepare")
-pub fn qspi_prepare(command: i32, address: i32, count: i32, quad: i32) -> i32 needs { Mmio } {
+priv fn qspi_header(command: i32, address: i32) -> i32 needs { Mmio } {
     if command < 0 || command > 255 || address < 0 || address > 16777215 { return -1 }
-    if count < 0 || count > 64 || quad < 0 || quad > 1 || (quad == 1 && count == 0) { return -1 }
     if !qspi_ready() { return -3 }
+    // A failed stream can still hold CS. Require reinitialization first.
+    if (Mmio.load(PAC_SPI3_MISC) & QSPI_KEEP_CS) != 0 { return -3 }
 
     // ESP-IDF v6.0.2 spi_ll.h spi_ll_set_address and spi_ll_set_command.
     // MSB first uses the upper 24 address bits and the low command byte.
@@ -114,6 +114,16 @@ pub fn qspi_prepare(command: i32, address: i32, count: i32, quad: i32) -> i32 ne
     Mmio.store(PAC_SPI3_DMA_INT_CLR, QSPI_DONE | QSPI_FAULTS)
     Mmio.store(PAC_SPI3_ADDR, address.to_u32() << 8u32)
     Mmio.store(PAC_SPI3_USER2, 0x78000000u32 | command.to_u32())
+    0
+}
+
+/// Prepare one zero-filled frame. Count excludes the 8-bit command and
+/// 24-bit address. For a header alone, set both count and quad to zero.
+@export("esp32s3_qspi_prepare")
+pub fn qspi_prepare(command: i32, address: i32, count: i32, quad: i32) -> i32 needs { Mmio } {
+    if count < 0 || count > 64 || quad < 0 || quad > 1 || (quad == 1 && count == 0) { return -1 }
+    let ready = qspi_header(command, address)
+    if ready != 0 { return ready }
     let last = if count == 0 { 0u32 } else { (count * 8 - 1).to_u32() }
     Mmio.store(PAC_SPI3_MS_DLEN, last)
     let words = (count + 3) / 4
@@ -157,6 +167,10 @@ pub fn qspi_send(polls: i32) -> i32 needs { Mmio } {
     if !spi_valid_budget(polls) { return -1 }
     let count = qspi_pending()
     if count < 0 { return count }
+    qspi_launch(polls)
+}
+
+priv fn qspi_launch(polls: i32) -> i32 needs { Mmio } {
     if !qspi_update(polls) { return -2 }
     // TRM v1.8 section 30.5.8.4. Pulse all three write-triggered FIFO
     // resets after UPDATE and before starting the half-duplex transfer.
@@ -170,4 +184,38 @@ pub fn qspi_send(polls: i32) -> i32 needs { Mmio } {
         if idle && (status & QSPI_DONE) != 0 { return 0 }
     }
     -2
+}
+
+/// Send count copies of a 16-bit word on four lines, low byte first.
+/// The device must tolerate pauses with CS low. Reinitialize after a fault.
+@export("esp32s3_qspi_repeat16")
+pub fn qspi_repeat16(command: i32, address: i32, word: i32, count: i32, polls: i32) -> i32 needs { Mmio } {
+    if word < 0 || word > 65535 || count < 1 || !spi_valid_budget(polls) { return -1 }
+    let ready = qspi_header(command, address)
+    if ready != 0 { return ready }
+
+    // ESP32-S3 TRM v1.8 §30.5.5.1. CPU master TX with MOSI_HIGHPART
+    // clear wraps from byte 63 to W0. Fill the repeated pattern once.
+    let pair = word.to_u32() | (word.to_u32() << 16u32)
+    let words = if count >= 32 { 16 } else { (count + 1) / 2 }
+    for index in 0..words {
+        Mmio.store(qspi_word(index), pair)
+    }
+
+    // TRM v1.8 register 30.7, §30.5.8.2 and SPI3_MISC.CS_KEEP_ACTIVE.
+    // The 18-bit length stores bits minus one. Continue with DOUT alone.
+    let last = (count - 1) / 16384
+    let misc = if last != 0 { Mmio.load(PAC_SPI3_MISC) } else { 0u32 }
+    for part in 0..(last + 1) {
+        if part != 0 { Mmio.store(PAC_SPI3_DMA_INT_CLR, QSPI_DONE | QSPI_FAULTS) }
+        if part == 0 && last != 0 { Mmio.store(PAC_SPI3_MISC, misc | QSPI_KEEP_CS) }
+        if part == last && last != 0 { Mmio.store(PAC_SPI3_MISC, misc) }
+        let phases = if part == 0 { QSPI_QUAD } else { QSPI_QUAD & 0x3fffffffu32 }
+        let n = if part == last { 1 + ((count - 1) & 16383) } else { 16384 }
+        Mmio.store(PAC_SPI3_USER, phases)
+        Mmio.store(PAC_SPI3_MS_DLEN, (n * 16 - 1).to_u32())
+        let sent = qspi_launch(polls)
+        if sent != 0 { return sent }
+    }
+    0
 }

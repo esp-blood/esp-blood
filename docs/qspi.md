@@ -1,9 +1,10 @@
 # ESP32-S3 SPI3 single and quad writes
 
 The [Blood driver](../esp-hal/esp32s3/qspi.blood) sends an 8-bit command,
-a 24-bit address and up to 64 payload bytes under **one active-low CS0
-assertion**. The header always uses one line. Payloads can use one or four
-lines. Each byte goes out MSB first. This polling interface uses the CPU
+a 24-bit address and a payload under **one active-low CS0 assertion**.
+The header always uses one line. Stage up to 64 bytes on one or four
+lines, or repeat a 16-bit pattern on four lines.
+Each byte goes out MSB first. This polling interface uses the CPU
 FIFO without DMA, interrupts, dummy cycles or a read phase.
 
 ## Bring-up
@@ -53,10 +54,25 @@ as `0x00003412` requests the four single-line bytes `32 00 2c 00`
 followed by the quad bytes `12 34`. The caller decides the wire order
 of multi-byte values.
 
+## Repeating a word
+
+Call `esp32s3_qspi_repeat16(command, address, word, count, polls)` directly.
+This replaces any pending frame. The header uses the same ranges as
+`prepare`. Pass a word in `0x0000..0xffff` and a positive count of
+16-bit words. The low byte goes first. For example, word `0x3412` and
+count 33 send 66 bytes of alternating `12 34` after one header.
+
+In CPU master mode, SPI3 wraps its transmit address at 64 bytes.
+The driver fills up to 16 FIFO registers once. The 18-bit length field
+allows 16,384 words per launch. Larger counts use data-only continuations
+with CS0 held low. The slave must tolerate clock pauses between launches.
+Each launch has its own UPDATE and completion budgets. See ESP32-S3 TRM
+v1.8 §30.5.5.1, §30.5.8.2 and the `SPI_MS_DLEN` and `SPI_MISC` registers.
+
 ## Status
 
 All results and arguments use signed 32-bit integers except the unsigned
-32-bit `word`. A poll budget of 1–65,535 counts iterations. Initialization
+32-bit `word` in `esp32s3_qspi_stage`. A poll budget of 1–65,535 counts iterations. Initialization
 waits for UPDATE. A send can spend this budget once on UPDATE and again
 on transfer completion.
 
@@ -65,14 +81,16 @@ on transfer completion.
 | 0 | Success |
 | −1 | Invalid argument, pin selection or payload index |
 | −2 | Poll budget exhausted |
-| −3 | Busy controller, unavailable clock or failed reset readback |
+| −3 | Busy controller, CS still held, unavailable clock or failed reset readback |
 | −4 | TX FIFO underrun or RX FIFO overflow |
 | −5 | Frame absent, complete or inconsistent |
 
 Timeout does not stop a transfer or guarantee CS release. After a timeout
 or FIFO error, stop sending. Verify idle and the slave's state before
 reinitializing or following its recovery procedure. A partial write may
-already have reached the device.
+already have reached the device. If a failed stream leaves
+`CS_KEEP_ACTIVE` set, both prepare and repeat reject new headers with
+`-3` until SPI3 is reinitialized.
 
 ## Evidence and limits
 

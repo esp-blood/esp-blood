@@ -19,7 +19,7 @@ enum {
     START = 4, UPDATE = 256, DONE = 2, HUNG = 8, PARK = 1 << 23,
     LINK = 8, PERI = 18, GO = 1 << 21, STOP = 1 << 20
 };
-enum mode { OK, NO_GATE, NO_SYNC, STALL, STUCK, FAULT, TIMEOUT, LATE, OWNED, NO_DONE, NO_EOF };
+enum mode { OK, NO_MCLK, NO_GATE, NO_SYNC, STALL, STUCK, FAULT, TIMEOUT, LATE, OWNED, NO_DONE, NO_EOF };
 static struct {
     uint32_t sys[4], i2s[28], dma[19], matrix[49], desc[3], size;
     unsigned reads, writes, syncs, starts, stops, polls, resets, clocks;
@@ -85,6 +85,7 @@ void esp_blood_store32(uint32_t a, uint32_t v)
     ++hw.writes;
     uint32_t *p = reg(a);
     if (p == &hw.sys[0] && hw.mode == NO_GATE) return;
+    if (p == &hw.matrix[10] && hw.mode == NO_MCLK) return;
     if (p == &hw.i2s[CLEAR]) { hw.i2s[RAW] &= ~v; return; }
     if (p == &hw.dma[5]) { hw.dma[2] &= ~v; return; }
     if (p == &hw.i2s[CLK] || p == &hw.i2s[DIV]) {
@@ -184,6 +185,25 @@ int main(void)
     assert(esp32s3_i2s_init(2) == -3 && !hw.writes);
     hw.i2s[RX_CONF] = 0;
     init();
+    // The shared MCLK must belong to TX, and PCM must stay in standard mode.
+    unsigned clean = hw.writes;
+    hw.i2s[RX_CLK] |= 1 << 29;
+    assert(esp32s3_i2s_route(10, 11, 12, 16) == -3);
+    assert(esp32s3_i2s_write(SRC, 4, DESC, 2) == -3);
+    hw.i2s[RX_CLK] &= ~(1 << 29);
+    hw.i2s[PDM] |= 1 << 25;
+    assert(esp32s3_i2s_route(10, 11, 12, 16) == -3);
+    assert(esp32s3_i2s_write(SRC, 4, DESC, 2) == -3);
+    hw.i2s[PDM] &= ~(1 << 25);
+    assert(hw.writes == clean);
+
+    // Seeed 8e37f7cc sensecap-watcher.h BSP_AUDIO_I2S_* pin tuple.
+    hw.mode = NO_MCLK;
+    assert(esp32s3_i2s_route(10, 11, 12, 16) == -3);
+    hw.mode = OK;
+    assert(esp32s3_i2s_route(10, 11, 12, 16) == 0);
+    assert(hw.matrix[10] == 0xabcdf017 && hw.matrix[11] == 0xabcdf016);
+    assert(hw.matrix[12] == 0xabcdf018 && hw.matrix[16] == 0xabcdf019);
     assert(esp32s3_i2s_route(1, 2, 4, 16) == 0);
     assert(hw.matrix[1] == 0xabcdf017 && hw.matrix[2] == 0xabcdf016);
     assert(hw.matrix[4] == 0xabcdf018 && hw.matrix[16] == 0xabcdf019);

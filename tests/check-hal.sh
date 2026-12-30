@@ -17,7 +17,7 @@ if [[ $1 == host ]]; then
     "$root/tools/build-library.sh" host esp32s3_hal staged bare
     for profile in regular bare; do
         echo "Testing $profile ABI with simulated registers"
-        for suite in gpio gpio_init gates matrix timer i2c i2c0 spi spi_dma qspi uart pwm dma adc i2s rmt; do
+        for suite in gpio gpio_init gates matrix timer i2c i2c0 spi spi_dma qspi uart pwm dma adc i2s i2s_level rmt psram psram_map; do
             cc -std=c11 -Wall -Wextra -Werror -I "$profile" \
                 -include regular/esp32s3_hal.h -include native.h "$root/tests/hal/$suite.c" \
                 "$profile/libesp32s3_hal.a" -o "$suite"
@@ -46,9 +46,10 @@ exports=(
     dma_enable dma_copy
     spi_dma_transfer
     rmt_init rmt_route rmt_send rmt_stage rmt_stop
-    qspi_init qspi_init_mode qspi_prepare qspi_route qspi_send qspi_stage
+    qspi_init qspi_init_mode qspi_prepare qspi_repeat16 qspi_route qspi_send qspi_stage
     pwm_channel_duty pwm_channel_route pwm_channel_start pwm_channel_stop
-    i2s_init i2s_route i2s_write
+    i2s_init i2s_route i2s_write i2s_level
+    psram_mode psram_probe psram_read psram_write psram_map
     i2c0_enable i2c0_init i2c0_read_reg i2c0_route i2c0_write_reg
     gpio_claim_input gpio_claim_output
     adc_init adc_pad adc_read

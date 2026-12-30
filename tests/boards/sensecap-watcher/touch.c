@@ -74,14 +74,33 @@ int32_t esp32s3_i2c_route_claimed(int32_t scl, int32_t sda)
     return result(0);
 }
 
+extern int testing_battery;
+int32_t battery_capture(int32_t polls);
+uint32_t battery_ticks(void);
+extern int testing_recovery;
+int32_t recovery_capture(int32_t polls);
+uint32_t recovery_ticks(void);
+extern int testing_audio;
+int32_t audio_capture(int32_t polls);
+uint32_t audio_ticks(void);
+
 int32_t esp32s3_timer_capture(int32_t polls)
 {
+    if (testing_recovery) return recovery_capture(polls);
+    if (testing_battery) return battery_capture(polls);
+    if (testing_audio) return audio_capture(polls);
     assert(polls == POLLS);
     bus.time += 100;
     return result(0);
 }
 
-uint32_t esp32s3_timer_low(void) { return bus.time; }
+uint32_t esp32s3_timer_low(void)
+{
+    if (testing_recovery) return recovery_ticks();
+    if (testing_battery) return battery_ticks();
+    if (testing_audio) return audio_ticks();
+    return bus.time;
+}
 
 static const uint8_t *packet(int length)
 {

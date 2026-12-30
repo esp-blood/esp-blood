@@ -8,7 +8,7 @@
 
 // Seeed SenseCAP-Watcher-Firmware 8e37f7c, sensecap-watcher.h and
 // sensecap-watcher.c bsp_lcd_pannel_init. Test the HAL call order.
-enum op { CLAIM, INIT, ROUTE, PREPARE, STAGE, SEND };
+enum op { CLAIM, INIT, ROUTE, PREPARE, STAGE, SEND, REPEAT };
 struct call {
     enum op op;
     uint32_t args[6];
@@ -82,6 +82,12 @@ int32_t esp32s3_qspi_stage(int32_t index, uint32_t word)
 int32_t esp32s3_qspi_send(int32_t polls)
 {
     return check((struct call){SEND, {polls}});
+}
+
+int32_t esp32s3_qspi_repeat16(int32_t opcode, int32_t address, int32_t word,
+                             int32_t count, int32_t polls)
+{
+    return check((struct call){REPEAT, {opcode, address, word, count, polls}});
 }
 
 // espressif/esp_lcd_spd2010 1.0.2, esp_lcd_spd2010.c lines 147–164 and 672–699.
@@ -169,6 +175,16 @@ void panel_tests(void)
     invalid(watcher_panel_span(0, 0, 0, 0, 0, 1));
     invalid(watcher_panel_span(409, 0, 4, 0, 0, 1));
     invalid(watcher_panel_span(0, 0, 1, 0, 0, 65536));
+    invalid(watcher_panel_rect(0, 0, 1, 1, -1, 1));
+    invalid(watcher_panel_rect(0, 0, 1, 1, 65536, 1));
+    invalid(watcher_panel_rect(0, 0, 1, 1, 0, 65536));
+    invalid(watcher_panel_rect(0, 0, 1, 1, 0, 0));
+    invalid(watcher_panel_rect(0, 0, 0, 1, 0, 1));
+    invalid(watcher_panel_rect(0, 0, 1, INT32_MIN, 0, 1));
+    finish(watcher_panel_rect(INT32_MIN, 0, INT32_MAX, 1, 0, 1));
+    finish(watcher_panel_rect(0, INT32_MAX, 1, INT32_MAX, 0, 1));
+    finish(watcher_panel_rect(-1, -2, 8, 2, 0, 1));
+    finish(watcher_panel_rect(412, 0, 1, 1, 0, 1));
 
     expect((struct call){CLAIM, {45, 1}});
     expect((struct call){CLAIM, {7, 1}});
@@ -193,6 +209,18 @@ void panel_tests(void)
     command(0x2c, colors, 64, 1, 9);
     for (fail_at = length; fail_at >= 0; fail_at--)
         finish(watcher_panel_fill(252, 254, 8, 4, 0xf81f, 9));
+
+    window(0, 0, 11, 3, 9);
+    expect((struct call){REPEAT, {0x32, 0x2c00, 0x1ff8, 33, 9}});
+    for (fail_at = length; fail_at >= 0; fail_at--)
+        finish(watcher_panel_rect(-3, -2, 14, 5, 0xf81f, 9));
+    fail_at = 0;
+    window(410, 411, 2, 1, 1);
+    expect((struct call){REPEAT, {0x32, 0x2c00, 0xffff, 2, 1}});
+    finish(watcher_panel_rect(410, 411, INT32_MAX, INT32_MAX, 65535, 1));
+    window(0, 0, 412, 412, 65535);
+    expect((struct call){REPEAT, {0x32, 0x2c00, 0, 169744, 65535}});
+    finish(watcher_panel_rect(-1, -2, INT32_MAX, INT32_MAX, 0, 65535));
 
     const uint8_t rgbw[] = {0xf8, 0, 0x07, 0xe0, 0, 0x1f, 0xff, 0xff};
     for (int count = 1; count <= 4; ++count) {

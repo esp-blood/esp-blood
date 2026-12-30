@@ -1,7 +1,8 @@
 # Roadmap
 
-The first release candidate targets ESP32-S3 through ESP-IDF. The Watcher demo
-provides the initial board-specific integration test.
+The first native candidate targets ESP32-S3 with direct ROM boot. The Watcher demo
+provides the initial board-specific integration test. Keep the ESP-IDF variant
+as a separate comparison. Track the [qualification checklist](qualification.md).
 The [coverage map](parity.md) defines the wider goal. The
 [demo verification record](https://github.com/esp-blood/demos/blob/main/docs/verification.md) describes observed results.
 These are planning estimates for one engineer with hardware available.
@@ -14,7 +15,9 @@ boots from a [dedicated flash image](watcher-flash.md). The chip ROM loads
 CPU0 startup and the Blood application into SRAM. The IDF control remains
 available for comparison. The [native HAL](hal.md)
 now includes SPI DMA, SPI3 QSPI, I2C0, multichannel LEDC, I²S transmit,
-ADC1 and RMT transmit on top of the [S3 PAC](pac.md). The [CPU0 startup](rt.md)
+ADC1 and RMT transmit on top of the [S3 PAC](pac.md). It also supports
+[octal PSRAM](psram-map.md), [solid fills](watcher-panel.md#solid-rectangles)
+and [audio level measurement](watcher-mic.md). The [CPU0 startup](rt.md)
 runs the allocator, scheduler and console in [QEMU](standalone.md).
 A separate [Watcher probe](watcher.md) exercises the wheel decoder there.
 The [fault decoder](esp-backtrace.md) checks live windows and spilled frames.
@@ -56,10 +59,10 @@ available through M5. Close each unit with the smallest repeatable test.
 
 | Version | Next capability | Exit check |
 | --- | --- | --- |
-| 0.1 | Watcher over ESP-IDF | Meet the release criteria below on one named revision. |
+| 0.1 | Native Watcher, with an ESP-IDF control | Meet the release criteria below on one named revision. |
 | 0.2 | A second S3 board, then Wi-Fi and audio | Run a shared example unchanged on the supported boards. Verify each service on eligible hardware. Candidates include XIAO ESP32-S3 and reTerminal Sticky. |
 | 0.3 | RISC-V on IDF, starting with C3 and C6, then P4 | Add separate target and board records. Repeat host, ABI, image, and device checks. |
-| 0.4 | Bare metal on ESP32-S3, then C6 | Confirm physical boot without IDF drivers. Exercise interrupts, timer, GPIO and one bus with portable contracts. |
+| 0.4 | Extend bare-metal support from ESP32-S3 to C6 | Confirm physical boot without IDF drivers. Exercise interrupts, timer, GPIO and one bus with portable contracts. |
 | 0.5 | Scheduling and radio | Check concurrency, coexistence, recovery, and protocol-specific licensing on each eligible chip. |
 | 1.0 | Documented family coverage | Resolve all 13 primary and 3 coprocessor entries in the pinned map. Publish a per-feature support matrix only after approval. Keep gaps explicit. |
 

@@ -10,6 +10,10 @@ priv const I2S_CONF: u32 = PAC_I2S0_TX_TDM_EN_MASK | PAC_I2S0_TX_STOP_EN_MASK
 priv const I2S_FRAME: u32 = 0x40000000u32 | PAC_I2S0_TX_MSB_SHIFT_MASK
     | (15u32 << 24u32) | (15u32 << 18u32) | (15u32 << 13u32) | (7u32 << 7u32) | 15u32
 priv const I2S_CLOCK: u32 = PAC_I2S0_CLK_EN_MASK | PAC_I2S0_TX_CLK_ACTIVE_MASK
+// IDF v6.0.2 soc/esp32s3/register/soc/i2s_reg.h, I2S_MCLK_SEL
+// in RX_CLKM_CONF and I2S_PCM2PDM_CONV_EN in TX_PCM2PDM_CONF.
+priv const I2S_RX_MCLK: u32 = 0x20000000u32
+priv const I2S_PCM_TO_PDM: u32 = 0x02000000u32
 priv const I2S_EVENTS: u32 = PAC_I2S0_TX_HUNG_INT_RAW_MASK | PAC_I2S0_TX_DONE_INT_RAW_MASK
 
 priv fn i2s_enabled() -> bool needs { Mmio } {
@@ -25,6 +29,8 @@ priv fn i2s_idle() -> bool needs { Mmio } {
 priv fn i2s_ready() -> bool needs { Mmio } {
     i2s_enabled() && Mmio.load(PAC_I2S0_TX_CONF) == I2S_CONF &&
         Mmio.load(PAC_I2S0_TX_CONF1) == I2S_FRAME &&
+        (Mmio.load(PAC_I2S0_RX_CLKM_CONF) & I2S_RX_MCLK) == 0 &&
+        (Mmio.load(PAC_I2S0_TX_PCM2PDM_CONF) & I2S_PCM_TO_PDM) == 0 &&
         Mmio.load(PAC_I2S0_TX_CLKM_CONF) == (I2S_CLOCK | 9u32) &&
         Mmio.load(PAC_I2S0_TX_CLKM_DIV_CONF) == 0x080c080fu32 &&
         Mmio.load(PAC_I2S0_TX_TDM_CTRL) == 0x10003u32 &&
@@ -38,7 +44,7 @@ priv fn i2s_ready() -> bool needs { Mmio } {
 // Y = 64 % 15 = 4, X = floor(64/15)-1 = 3. MCLK / 8 / 32 = 16 kHz.
 priv fn i2s_clock_init() needs { Mmio } {
     Mmio.store(PAC_I2S0_TX_CLKM_CONF, I2S_CLOCK | 2u32)
-    Mmio.store(PAC_I2S0_RX_CLKM_CONF, Mmio.load(PAC_I2S0_RX_CLKM_CONF) & ~0x20000000u32)
+    Mmio.store(PAC_I2S0_RX_CLKM_CONF, Mmio.load(PAC_I2S0_RX_CLKM_CONF) & ~I2S_RX_MCLK)
     Mmio.store(PAC_I2S0_TX_CLKM_DIV_CONF, 0x200u32)
     Mmio.store(PAC_I2S0_TX_CLKM_DIV_CONF, 0x08000200u32)
     Mmio.store(PAC_I2S0_TX_CLKM_DIV_CONF, 0x0800020fu32)
@@ -68,7 +74,7 @@ pub fn i2s_init(polls: i32) -> i32 needs { Mmio } {
     if gates_enable(PAC_SYSTEM_I2S0_CLK_EN_MASK) != 0 { return -3 }
     i2s_clock_init()
     Mmio.store(PAC_I2S0_INT_ENA, 0u32)
-    Mmio.store(PAC_I2S0_TX_PCM2PDM_CONF, Mmio.load(PAC_I2S0_TX_PCM2PDM_CONF) & ~0x2000000u32)
+    Mmio.store(PAC_I2S0_TX_PCM2PDM_CONF, Mmio.load(PAC_I2S0_TX_PCM2PDM_CONF) & ~I2S_PCM_TO_PDM)
     Mmio.store(PAC_I2S0_TX_TDM_CTRL, 0x10003u32)
     Mmio.store(PAC_I2S0_TX_CONF1, I2S_FRAME)
     Mmio.store(PAC_I2S0_TX_CONF, I2S_CONF)
@@ -87,6 +93,14 @@ priv fn i2s_pin(pin: i32) -> bool {
     gpio_can_init(pin) || gpio_extended_pad(pin)
 }
 
+// Read back the GPIO matrix fields before a board enables its codec.
+// See matrix.blood for GPIO_FUNCn_OUT_SEL_CFG and output enable polarity.
+priv fn i2s_connect(pin: i32, signal: u32) -> bool needs { Mmio } {
+    matrix_output(pin, signal)
+    let route = PAC_GPIO_FUNC0_OUT_SEL_CFG + gpio_word_offset(pin)
+    (Mmio.load(route) & MATRIX_OUTPUT_FIELDS) == signal
+}
+
 /// Caller first claims each pin as a digital push-pull output.
 /// IDF v6.0.2 soc/esp32s3/include/soc/gpio_sig_map.h,
 /// I2S0_MCLK_OUT_IDX and I2S0O_{BCK,WS,SD}_OUT_IDX.
@@ -96,10 +110,8 @@ pub fn i2s_route(mclk: i32, bclk: i32, ws: i32, dout: i32) -> i32 needs { Mmio }
     if mclk == bclk || mclk == ws || mclk == dout ||
         bclk == ws || bclk == dout || ws == dout { return -1 }
     if !i2s_ready() { return -3 }
-    matrix_output(dout, 25u32)
-    matrix_output(ws, 24u32)
-    matrix_output(bclk, 22u32)
-    matrix_output(mclk, 23u32)
+    if !i2s_connect(dout, 25u32) || !i2s_connect(ws, 24u32) ||
+        !i2s_connect(bclk, 22u32) || !i2s_connect(mclk, 23u32) { return -3 }
     0
 }
 

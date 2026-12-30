@@ -62,7 +62,10 @@ The [Watcher image profile](docs/watcher-flash.md) targets one ESP32-S3
 v0.2 with 32 MiB flash. The [native demo](https://github.com/esp-blood/demos/blob/main/docs/native.md)
 booted from flash, drew the UI and responded to the wheel and button on that
 unit. I2C1 polls the [touch controller](docs/watcher.md#capacitive-touch).
-The PCB revision is unknown. Battery management remains open.
+The BSP also supports [power monitoring and hold](docs/watcher.md#battery-and-system-power),
+[low-volume playback](docs/watcher-audio.md) and an explicit
+[microphone level check](docs/watcher-mic.md). The PCB revision is unknown.
+See the [qualification checklist](docs/qualification.md) before release.
 
 ## Try a callback without hardware
 
@@ -109,7 +112,7 @@ required callback and directory layout.
 
 ## Native ESP32-S3 HAL
 
-The [HAL](docs/hal.md) implements 69 entry points in Blood. Two small
+The [HAL](docs/hal.md) implements 76 entry points in Blood. Two small
 Xtensa assembly functions perform the actual register loads and stores.
 
 | Peripheral | Current scope |
@@ -119,8 +122,9 @@ Xtensa assembly functions perform the actual register loads and stores.
 | [I²C](docs/i2c.md) | I2C0 register access and I2C1 at 100 or 400 kHz, read up to 32 bytes or write up to 30 per register transaction |
 | [SPI](docs/spi.md) | SPI2 mode 0, 1 MHz, full-duplex, 1 to 64 bytes per CS0 assertion |
 | [SPI DMA](docs/spi-dma.md) | SPI2 full-duplex, 4 to 4,092 bytes of aligned internal DRAM |
-| [QSPI](docs/qspi.md) | SPI3 single or quad writes with up to 64 payload bytes |
-| [I²S](docs/i2s.md) | I2S0 transmit, 16 kHz, 16-bit stereo |
+| [QSPI](docs/qspi.md) | SPI3 single or quad writes and repeated RGB565 fills |
+| [I²S](docs/i2s.md) | I2S0 transmit, 16 kHz, 16-bit stereo and a bounded RX level check |
+| [PSRAM](docs/psram-map.md) | 8 MiB octal AP memory on one S3 profile, SPI1 probe and CPU0 cache mapping |
 | [ADC](docs/adc.md) | ADC1 channels 0–9, raw 12-bit one-shot samples |
 | [RMT](docs/rmt.md) | TX0 sends up to 47 pulse pairs |
 | [UART](docs/uart.md) | UART0 polling, RX, TX, drain and optional 115200 8N1 initialization |

@@ -6,9 +6,10 @@ configured rates are 4.096 MHz MCLK, 512 kHz BCLK and 16 kHz WS. Each
 frame contains two little-endian 16-bit samples in slot order. Data goes
 out MSB first, one bit clock after each WS transition. WS starts low.
 
-These are configuration targets. No physical waveform, codec or Watcher
-revision has been verified. This driver does not enable a speaker, set a
-codec register, capture microphone samples or provide continuous playback.
+The rates are configuration targets. See the
+[Watcher demo record](https://github.com/esp-blood/demos/blob/main/docs/native.md)
+for board observations. The TX driver leaves codec configuration and
+speaker power to the board. It sends one buffer per call.
 
 ## Call sequence
 
@@ -25,7 +26,10 @@ codec register, capture microphone samples or provide continuous playback.
    with `esp32s3_gpio_claim_output(pin, 0, 0, 0)`. Check the board schematic,
    boot straps, debugging and crystal use before claiming any pad. Call
    `esp32s3_i2s_route(mclk, bclk, ws, dout)` to connect the output matrix.
-   The HAL cannot verify physical routing or pad ownership.
+   The HAL checks each output selector and its polarity by reading the
+   matrix registers. A readback mismatch returns -3. Some outputs may
+   already be connected. Keep the amplifier off and reclaim all four pads
+   before retrying. The HAL cannot verify physical routing or pad ownership.
 4. When the receiver is ready, call
    `esp32s3_i2s_write(src, size, desc, polls)`. Supply trusted unsigned
    32-bit addresses of disjoint, four-byte-aligned allocations wholly in
@@ -34,6 +38,8 @@ codec register, capture microphone samples or provide continuous playback.
    12-byte descriptor, zeroed before first use. The caller proves allocation,
    permissions, aliases and lifetimes. Retain both allocations beyond a
    failed call until ownership is resolved. No other writer may touch them.
+   Routing and transmission both reject a switch to RX as the MCLK source
+   or an enabled PCM-to-PDM conversion stage. Both return -3 before any write.
 5. On success the driver verifies total DMA EOF, TX done, TX idle,
    outlink park, no pending fault and CPU ownership of the descriptor.
    It stops transmission and disconnects the GDMA selector. The pads and

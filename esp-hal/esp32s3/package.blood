@@ -74,6 +74,13 @@ Package {
             "esp32s3_uart_write",
             "esp_blood_load32",
             "esp_blood_store32",
+            "esp32s3_qspi_repeat16",
+            "esp32s3_psram_mode",
+            "esp32s3_psram_probe",
+            "esp32s3_psram_read",
+            "esp32s3_psram_write",
+            "esp32s3_psram_map",
+            "esp32s3_i2s_level",
         ]
     }
 }
