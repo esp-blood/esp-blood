@@ -50,7 +50,7 @@ def read_symbols(elf, sections):
     return symbols
 
 
-def read_elf(elf):
+def read_elf(elf, *, watcher=False):
     # ELF32 little-endian ET_EXEC, EM_XTENSA. See System V ABI, chapters 4 and 5.
     hdr = struct.unpack_from("<16sHHIIIII6H", elf)
     ident, etype, machine, version, entry, ph, sh, _, eh, pw, pn, sw, sn, _ = hdr
@@ -102,19 +102,37 @@ def read_elf(elf):
     spans.sort()
     for left, right in zip(spans, spans[1:]):
         require(left[1] <= right[0], "overlap in physical SRAM")
+    if watcher:
+        # Exact on-chip layout from esp-rt/esp32s3/{ram.ld,start.S}.
+        iram, dram = 0x40378000, 0x3FCA8000
+        require(set(chunks) == {iram, dram} and entry >= iram + 0x400,
+                "expected Watcher vector, code and data layout")
+        segments = sorted((start, stop - start, mode) for start, stop, _, mode in loads)
+        require(pn == 2 and segments == [(dram, len(chunks[dram]), 6),
+                                         (iram, len(chunks[iram]), 5)],
+                "expected Watcher read-write data and read-execute code")
+        require((lo, hi) == (0x3FCC4000, 0x3FCC8000) and dram <= bss < end <= lo,
+                "expected Watcher stack and BSS")
+        require(chunks[dram][:4] == struct.pack("<I", 0x424C4F44),
+                "missing esp-rt data marker")
     return entry, chunks
 
 
-def verify(elf, image):
-    entry, chunks = read_elf(elf)
+def verify(elf, image, *, watcher=False):
+    entry, chunks = read_elf(elf, watcher=watcher)
     # ESP-IDF v6.0.2 components/bootloader_support/include/esp_app_format.h.
-    # This build requests DIO, 40 MHz and 4 MB, with default revision bounds.
+    # esptool v5.7.0: DIO at 40 MHz. QEMU uses 4 MiB and default revision
+    # bounds. The 32 MiB Watcher profile targets S3 silicon revision v0.2.
     # https://docs.espressif.com/projects/esptool/en/latest/esp32s3/advanced-topics/firmware-image-format.html
     magic, count, mode, flash, start = struct.unpack_from("<4BI", image)
     require(magic == 0xE9 and 1 <= count <= 16, "invalid ESP header")
-    require((mode, flash) == (2, 0x20), "unexpected flash profile")
+    if watcher:
+        # Keep below the SDK's first 32 KiB boot area (docs/watcher-flash.md).
+        require(len(image) < 0x8000 and count == 2, "unexpected Watcher image extent")
+    size_freq, minimum, maximum = (0x50, 2, 2) if watcher else (0x20, 0, 65535)
+    require((mode, flash) == (2, size_freq), "unexpected flash profile")
     require(start == entry, "image entry differs from ELF")
-    require(image[8:24] == struct.pack("<IHBHHIB", 0xEE, 9, 0, 0, 65535, 0, 1),
+    require(image[8:24] == struct.pack("<IHBHHIB", 0xEE, 9, 0, minimum, maximum, 0, 1),
             "expected S3 header, default SPI pins, revision bounds and digest")
     cursor = 24
     checksum = 0xEF
@@ -144,10 +162,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("elf", type=Path)
     parser.add_argument("image", type=Path)
+    parser.add_argument("--profile", choices=("qemu", "watcher"), default="qemu")
     args = parser.parse_args()
     try:
         elf, image = args.elf.read_bytes(), args.image.read_bytes()
-        entry, count = verify(elf, image)
+        entry, count = verify(elf, image, watcher=args.profile == "watcher")
         print(f"S3 ROM image matches ELF, entry {entry:#x}, {count} RAM segments, {len(image)} bytes")
     except (OSError, ValueError, struct.error) as error:
         raise SystemExit(f"ROM verification failed: {error}") from error

@@ -3,7 +3,8 @@
 [Board code](../boards/sensecap-watcher/board.blood) uses the ESP32-S3 HAL
 directly. All operations are explicit. Linking the package leaves pads,
 peripheral clocks and power rails untouched. The physical board revision is
-unknown. No board or electrical measurements have been made.
+unknown. One [physical demo](https://github.com/esp-blood/demos/blob/main/docs/native.md) exercised the board calls.
+Electrical measurements are pending.
 
 ## Before use
 

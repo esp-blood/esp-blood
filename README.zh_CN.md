@@ -15,10 +15,10 @@
 </p>
 
 **esp-blood** 是面向乐鑫微控制器的实验性 [Blood 语言](https://github.com/anomalyco/blood) SDK。
-你可以在模拟的 ESP32-S3 上独立启动 Blood 程序，也可以把 Blood 静态库链接到已有的
+你可以在 SenseCAP Watcher 或模拟的 ESP32-S3 上独立启动 Blood 程序，也可以把 Blood 静态库链接到已有的
 [ESP-IDF](https://github.com/espressif/esp-idf) 和 FreeRTOS 应用中。
 
-> **私有预览版。** 独立启动目标为 ESP32-S3 CPU0（Xtensa），真机测试尚未完成。
+> **私有预览版。** 独立启动目标为 ESP32-S3 CPU0（Xtensa），尚未完成硬件版本认证。
 > 其他芯片仍在[规划中](docs/parity.md)。
 
 ## 无需 ESP-IDF 启动 Blood 程序
@@ -29,6 +29,7 @@
 ```bash
 python3 tests/check-pac.py
 python3 tests/check-rt.py
+python3 tests/check-watcher-image.py
 ```
 
 QEMU 从 ESP32-S3 片上 ROM 开始执行，从虚拟 Flash 加载 [esp-rt](esp-rt/esp32s3)
@@ -52,7 +53,10 @@ python3 tests/esp-backtrace/check.py
 
 [Watcher BSP](docs/watcher.md) 已接入 I2C0、PCA9535 扩展器、按键、滚轮、PWM 背光和
 [SPI3 屏幕](docs/watcher-panel.md)。主机测试模拟寄存器，QEMU 板级测试验证滚轮解码和串口输出。
-屏幕初始化需额外提供指定版本的本地数据源。完整上电流程、触摸和独立运行的整机应用仍在开发中。
+屏幕初始化需额外提供指定版本的本地数据源。[Watcher 镜像配置](docs/watcher-flash.md)
+面向一台配备 32 MiB Flash 的 ESP32-S3 v0.2 设备。
+[原生示例](https://github.com/esp-blood/demos/blob/main/docs/native.md)已在这台设备上从 Flash 启动，
+显示界面并响应滚轮和按键。PCB 版本未知，触摸和电池管理尚未实现。
 
 ## 不用开发板，先跑通一次回调
 
@@ -126,7 +130,7 @@ out=$(mktemp -d)
 [纯 Blood 调用示例](tests/hal/client/probe.blood)从应用入口链接到 GPIO 寄存器读取函数，
 无需 IDF 或 libc 符号。[精简模式](docs/native-hal.md)适用于无需动态分配的调用。
 应用必须独占所用的引脚和外设。SPI DMA、I²S 和内存复制共用 GDMA OUT0，必须串行使用。
-Watcher 示例固件继续使用 ESP-IDF。
+示例仓库保留了单独的 ESP-IDF 版本作为对照。
 
 ## 仓库分工
 
@@ -135,7 +139,7 @@ Watcher 示例固件继续使用 ESP-IDF。
 | [esp-blood](https://github.com/esp-blood/esp-blood) | 编译器准备、esp-pac、esp-rt、原生 HAL、运行时服务、BSP、CMake 集成和测试 |
 | [demos](https://github.com/esp-blood/demos) | 应用示例、板级输入、固件检查和真机测试记录 |
 
-[SenseCAP Watcher 示例](https://github.com/esp-blood/demos/tree/main/examples/watcher)
+[SenseCAP Watcher 示例](https://github.com/esp-blood/demos/tree/main/examples/watcher-native)
 演示了 Blood 如何通过硬件服务完成绘图、输入循环和背光控制。
 本项目独立开发，参考 [esp-rs](https://github.com/esp-rs) 的生态设计。
 更多 ESP 芯片和组件的规划见[能力映射](docs/parity.md)。

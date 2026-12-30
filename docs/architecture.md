@@ -57,8 +57,8 @@ contains no product application, FreeRTOS task or IDF component.
 [esp-blood/demos](https://github.com/esp-blood/demos) owns each application's
 policy, board references, Kconfig, component lock, image verification, and
 hardware test plan. The demo records an exact SDK commit in `sdk.rev`.
-Its driver exports the three SDK files from that commit and leaves local
-SDK edits untouched. The SDK has no build-time dependency on a demo.
+The native build exports that SDK commit into temporary storage. The IDF
+control stages three files. Neither build consumes SDK working tree edits. The SDK has no build-time dependency on a demo.
 The [Watcher example](https://github.com/esp-blood/demos/tree/main/examples/watcher)
 is the first integration consumer. Application-specific checks belong there.
 
@@ -83,8 +83,8 @@ they warrant a separate repository.
 
 ## Backend choice
 
-Use one owner per peripheral. The existing Watcher demo keeps ESP-IDF
-startup and BSP drivers. The SDK tests its independent Watcher implementation
+Use one owner per peripheral. The native Watcher demo uses the [dedicated ROM image](watcher-flash.md).
+The comparison build keeps ESP-IDF startup and BSP drivers. The SDK tests its independent Watcher implementation
 using host peripherals and a QEMU probe that never drives board pins.
 The standalone runtime provides CPU0 startup and exception vectors.
 Physical boot also needs a verified flash configuration, clocks and board map.

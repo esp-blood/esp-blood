@@ -7,7 +7,8 @@ uses the standard ESP image format. It needs no ESP-IDF second stage,
 partition table, flash mapping, or operating system. This profile assumes
 a cold boot with CPU1 inactive. It does not support secure boot, flash
 encryption, or an existing OTA layout. Writing at offset zero replaces
-the existing bootloader. The tests use emulated flash only.
+the existing bootloader. The runtime tests use emulated flash only.
+The [Watcher profile](watcher-flash.md) packages a separate hardware image.
 
 Use the [standalone instructions](standalone.md) to reproduce the emulator run.
 
@@ -29,7 +30,8 @@ and the [ROM reservations](https://github.com/espressif/esp-idf/blob/7101770dc6d
 The 16 KiB stack is a reservation. The linker detects overlap with static
 data. There is no stack guard or automatic heap.
 The optional [esp-alloc](esp-alloc.md) region uses a separate BSS reservation. The layout leaves room for
-a ROM RAM download, which still needs separate verification.
+a ROM RAM download. The [demo record](https://github.com/esp-blood/demos/blob/main/docs/native.md)
+describes one physical ROM download and flash test.
 
 ## Entry and exceptions
 
@@ -74,5 +76,5 @@ sections and data that would overlap the stack.
 `python3 -B tests/rt/faults.py` runs three ROM images under Espressif QEMU.
 It verifies a nonzero return, a breakpoint, and a corrupt data word.
 These checks require the standalone Xtensa tools. The emulator checks also
-require esptool and QEMU with ESP32-S3 support. Watchdog timing, cold boot,
-and stack margins remain unverified on hardware.
+require esptool and QEMU with ESP32-S3 support. Board observations are recorded separately in the demo.
+Watchdog timing and stack margins remain unverified on hardware.

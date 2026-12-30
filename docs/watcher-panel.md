@@ -1,8 +1,9 @@
 # SenseCAP Watcher SPD2010
 
 The [Blood panel driver](../boards/sensecap-watcher/panel.blood) targets the
-412 × 412 Watcher display. It runs only when called. The board revision,
-electrical behavior and displayed colors still need a physical check.
+412 × 412 Watcher display. It runs only when called. The [demo record](https://github.com/esp-blood/demos/blob/main/docs/native.md)
+covers visible output on one device. Board revision, signal timing and
+calibrated color checks remain open.
 
 ## Two entry paths
 

@@ -9,6 +9,9 @@ Writing it to a device would replace the bootloader. Its DIO, 40 MHz,
 4 MiB profile belongs to the emulator. It does not describe a Watcher.
 Leave physical flash, partitions and device settings unchanged.
 
+For the separate [Watcher profile](watcher-flash.md), use only the tool
+preparation below and follow the board-specific packaging instructions.
+
 ## Prepare the tools
 
 Use Bash on Apple Silicon macOS. Prepare the [compiler cache](build.md#prepare-a-clean-cache)

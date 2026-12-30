@@ -15,7 +15,7 @@
 </p>
 
 **esp-blood** is an experimental SDK for using the [Blood programming language](https://github.com/anomalyco/blood)
-on Espressif microcontrollers. Boot a Blood program on an emulated ESP32-S3
+on Espressif microcontrollers. Boot a Blood program on a SenseCAP Watcher or an emulated ESP32-S3
 without ESP-IDF, or link a Blood library into an existing
 [ESP-IDF](https://github.com/espressif/esp-idf) application with FreeRTOS.
 
@@ -30,6 +30,7 @@ run the [PAC](docs/pac.md) checks and [startup suite](docs/rt.md).
 ```bash
 python3 tests/check-pac.py
 python3 tests/check-rt.py
+python3 tests/check-watcher-image.py
 ```
 
 QEMU starts at the ESP32-S3 ROM. It loads [esp-rt](esp-rt/esp32s3) and
@@ -57,7 +58,10 @@ The [Watcher BSP](docs/watcher.md) connects I2C0, the PCA9535 expander,
 button, wheel, PWM backlight and [SPI3 display](docs/watcher-panel.md).
 The host simulates registers. The QEMU board probe tests wheel decoding and
 UART output. Panel startup requires a separate, pinned local data source.
-Power sequencing, touch and a complete IDF-free application still need work.
+The [Watcher image profile](docs/watcher-flash.md) targets one ESP32-S3
+v0.2 with 32 MiB flash. The [native demo](https://github.com/esp-blood/demos/blob/main/docs/native.md)
+booted from flash, drew the UI and responded to the wheel and button on that
+unit. The PCB revision is unknown. Touch and battery management remain open.
 
 ## Try a callback without hardware
 
@@ -138,7 +142,7 @@ to the GPIO register read with no IDF or libc symbols. The
 [native profile](docs/native-hal.md) applies to allocation-free calls.
 The application must reserve pins and peripherals for exclusive use.
 Serialize SPI DMA, I²S and memory copies because they share GDMA OUT0.
-Firmware for the Watcher demo still uses ESP-IDF.
+The demos keep a separate ESP-IDF build for comparison.
 
 ## Find the right repository
 
@@ -147,7 +151,7 @@ Firmware for the Watcher demo still uses ESP-IDF.
 | [esp-blood](https://github.com/esp-blood/esp-blood) | Compiler setup, esp-pac, esp-rt, native HAL, services, BSP, CMake integration and tests |
 | [demos](https://github.com/esp-blood/demos) | Applications, board inputs, firmware checks, and physical test records |
 
-Start with the [SenseCAP Watcher demo](https://github.com/esp-blood/demos/tree/main/examples/watcher)
+Start with the [SenseCAP Watcher demo](https://github.com/esp-blood/demos/tree/main/examples/watcher-native)
 to see Blood run the display, input loop, and brightness control through hardware services.
 The [coverage map](docs/parity.md) tracks the wider ESP family and the
 [esp-rs](https://github.com/esp-rs) capabilities that inform this independent project.

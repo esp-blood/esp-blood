@@ -9,8 +9,10 @@ Compiler or BSP defects can extend them. No release date is committed.
 
 ## Current progress
 
-The Watcher application now runs its startup, rendering, input loop, and
-recovery logic in Blood through ESP-IDF services. The [native HAL](hal.md)
+The [native Watcher demo](https://github.com/esp-blood/demos/blob/main/docs/native.md)
+boots from a [dedicated flash image](watcher-flash.md). The chip ROM loads
+CPU0 startup and the Blood application into SRAM. The IDF control remains
+available for comparison. The [native HAL](hal.md)
 now includes SPI DMA, SPI3 QSPI, I2C0, multichannel LEDC, I²S transmit,
 ADC1 and RMT transmit on top of the [S3 PAC](pac.md). The [CPU0 startup](rt.md)
 runs the allocator, scheduler and console in [QEMU](standalone.md).
