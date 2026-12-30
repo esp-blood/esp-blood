@@ -7,7 +7,7 @@
   <a href="README.md">English</a>
 </p>
 
-用 [Blood](https://github.com/anomalyco/blood) 为 ESP32-S3 构建独立运行的程序，也可以在现有 ESP-IDF 项目中调用 Blood 函数。这里汇总实现和验证这两条路径的五个仓库。
+用 [Blood](https://github.com/anomalyco/blood) 为 ESP32-S3 构建独立运行的程序，也可以在现有 ESP-IDF 项目中调用 Blood 函数。这里汇总实现和验证这两条路径的六个仓库。
 
 > **v0.1.0-alpha · 私有源码预览版**
 >
@@ -15,20 +15,24 @@
 
 ## 运行第一个程序
 
-只需克隆原生 SDK。按照[工具链安装指南](https://github.com/esp-blood/esp-hal#boot-a-console-program-in-qemu)在 QEMU 中启动小程序，观察 UART0 是否输出 `ESP-BLOOD S3 OK`。整个过程无需安装 ESP-IDF 或连接设备。
+准备好 Git、Bash 和 Blood 0.0.27 宿主机编译器。克隆 SDK 后，将 [esp-tools](https://github.com/esp-blood/esp-tools) 切换到 `esp-hal/tools.rev` 指定的版本。将其 `bin` 目录加入 `PATH`，再从 SDK 根目录运行检查。
 
 ```bash
 git clone https://github.com/esp-blood/esp-hal.git
+git clone https://github.com/esp-blood/esp-tools.git
+git -C esp-tools checkout --detach "$(cat esp-hal/tools.rev)"
+export PATH="$PWD/esp-tools/bin:$PATH"
 cd esp-hal
-python3 tools/ci/check.py
+esp run tools/ci/check
 ```
 
-上面的初步检查需要 Python 3.12 和 Bash，核对寄存器快照与外部函数声明。[串口示例](https://github.com/esp-blood/esp-hal/tree/main/tests/rt/hello)展示了如何在 Blood 中绑定输出服务并逐字节写出数据。
+这项检查会核对寄存器快照与外部函数声明。接着按照 [QEMU 指南](https://github.com/esp-blood/esp-hal#boot-a-console-program-in-qemu) 启动[串口示例](https://github.com/esp-blood/esp-hal/tree/main/tests/rt/hello)，观察 UART0 是否输出 `ESP-BLOOD S3 OK`。整个过程无需安装 ESP-IDF 或连接设备。
 
 ## 选择仓库
 
 | 我想做什么 | 仓库 | 主要内容 |
 | --- | --- | --- |
+| 构建、校验或运行固件镜像 | [esp-tools](https://github.com/esp-blood/esp-tools) | Blood 命令行工具、镜像打包和 QEMU 检查 |
 | 从 ROM 启动程序或驱动片上外设 | [esp-hal](https://github.com/esp-blood/esp-hal) | 硬件抽象层、启动、内存分配、调度、串口输出和回溯 |
 | 核对寄存器地址和掩码 | [esp-pacs](https://github.com/esp-blood/esp-pacs) | 寄存器映射、生成器和上游比对 |
 | 将 Blood 接入 ESP-IDF 项目 | [esp-idf](https://github.com/esp-blood/esp-idf) | 可选的 CMake 适配器，用于导入静态库和配套头文件 |
@@ -37,13 +41,14 @@ python3 tools/ci/check.py
 
 ## 复现兼容的版本组合
 
-将另外五个仓库与本仓库放在同一父目录下。[版本锁](versions.lock)记录了各仓库的完整 Git 提交号。在本仓库根目录运行以下命令，离线核对它们的依赖关系。
+将另外六个仓库与本仓库放在同一父目录下。[版本锁](versions.lock)记录了各仓库的完整 Git 提交号。在本仓库根目录使用锁定版本的 `esp-tools`，先检查指南和版本锁格式，再离线核对依赖关系。
 
 ```bash
-python3 .github/check.py --workspace ..
+esp run .github/check
+esp run .github/check --workspace ..
 ```
 
-检查只读取已提交的 Git 对象，保留工作区原状，并报告缺失的版本。CI 无需访问其他仓库，检查双语指南和版本锁格式。选择目标前请查看[架构](https://github.com/esp-blood/esp-hal/blob/main/docs/architecture.md)、[能力覆盖](https://github.com/esp-blood/esp-hal/blob/main/docs/parity.md)和[路线图](https://github.com/esp-blood/esp-hal/blob/main/docs/roadmap.md)。
+安装好 `esp` 后，第一条命令无需访问其他仓库就能检查双语指南和版本锁格式。第二条命令只读取已提交的 Git 对象，保留工作区原状，核对各个提交号、使用方锁定的依赖版本（包括 `esp-hal/tools.rev`）以及寄存器快照的 SHA-256 摘要。选择目标前请查看[架构](https://github.com/esp-blood/esp-hal/blob/main/docs/architecture.md)、[能力覆盖](https://github.com/esp-blood/esp-hal/blob/main/docs/parity.md)和[路线图](https://github.com/esp-blood/esp-hal/blob/main/docs/roadmap.md)。
 
 ## 关于项目
 

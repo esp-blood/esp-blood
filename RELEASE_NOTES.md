@@ -11,6 +11,7 @@ No hardware is needed for that path.
 
 | Component | Scope | Release notes |
 | --- | --- | --- |
+| esp-tools | Blood commands for builds, image packaging, verification and QEMU | [Host tools](https://github.com/esp-blood/esp-tools/blob/main/RELEASE_NOTES.md) |
 | esp-hal | 76 native peripheral functions, ROM startup, UART formatting, arena allocator, cooperative tasks and offline fault decoding | [Native SDK](https://github.com/esp-blood/esp-hal/blob/main/RELEASE_NOTES.md) |
 | esp-pacs | 435 selected register constants across 18 blocks, with reproducible generation | [Register data](https://github.com/esp-blood/esp-pacs/blob/main/RELEASE_NOTES.md) |
 | esp-idf | Optional CMake integration for ESP-IDF 6.0.2 | [Component adapter](https://github.com/esp-blood/esp-idf/blob/main/RELEASE_NOTES.md) |
@@ -25,14 +26,18 @@ Point `ESP_BLOOD_ROOT` there. Place other checkouts beside it, or set
 the CMake adapter. The native SDK includes a locked register snapshot.
 It needs neither a generator checkout nor an ESP-IDF installation.
 
-Use [versions.lock](versions.lock) for the compatible revisions. Follow
-the [offline check](README.md#reproduce-a-compatible-set) before updating
-any dependency. For a changed combination, rerun consumer tests and
-rebuild from source. Recheck hardware evidence against the actual image.
+Use [versions.lock](versions.lock) to select all six revisions, including
+the new [esp-tools](https://github.com/esp-blood/esp-tools) checkout.
+Install its `esp` command on `PATH`. The SDK records the matching tools
+commit in `tools.rev`. From the index root, run `esp run .github/check`
+for the guides and lock format. Add `--workspace ..` to check the
+committed dependency pins and register snapshot [offline](README.md#reproduce-a-compatible-set).
+When changing the combination, rerun consumer tests and rebuild from
+source. Recheck hardware evidence against the actual image.
 
 ## Validation and limitations
 
-- Native builds target Apple Silicon macOS with Python 3.12, Blood 0.0.27
+- Native builds target Apple Silicon macOS with Blood 0.0.27
   for the host and the pinned experimental 0.0.25 toolchain for Xtensa.
 - Register checks compare against pinned Espressif inputs and esp-rs
   base addresses. Host simulations and QEMU cannot establish physical

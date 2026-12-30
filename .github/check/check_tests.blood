@@ -1,0 +1,43 @@
+namespace index
+
+test "require all six full lowercase pins in order" {
+    let hash = "0123456789abcdef0123456789abcdef01234567"
+    let first = "esp-hal $hash\nesp-pacs $hash\nesp-idf $hash\nesp-bsp $hash\ndemos $hash\n"
+    let lock = "${first}esp-tools $hash\n"
+    let pins = parse_lock(lock)?
+    assert pins.get("esp-tools")? == hash
+    assert (try parse_lock(first)) is .Err(_)
+    assert (try parse_lock("$lock\n")) is .Err(_)
+    assert (try parse_lock(lock.replace("esp-bsp", "esp-hal"))) is .Err(_)
+    assert (try parse_lock(lock.replace("abcdef", "abcdeF"))) is .Err(_)
+    assert (try parse_lock(lock.replace("abcdef", "abcde"))) is .Err(_)
+}
+
+test "collect links and every Bash block without trimming" {
+    let guide = "Example [one](first#top) [two](#here) <a href=\"other\">\n```bash\n echo hi\n```\n```bash\npwd\n```"
+    let links = local_links(guide)
+    assert links.len() == 2
+    assert links[0] == "first"
+    assert links[1] == "other"
+    let blocks = snippets(guide)?
+    assert blocks.len() == 2
+    assert blocks[0] == " echo hi\n"
+    assert blocks[1] == "pwd\n"
+    assert (try snippets("```bash\ntrue\n")) is .Err(_)
+}
+
+test "tools.rev matches the selected tools commit byte for byte" {
+    let path = "esp-hal/tools.rev"
+    let hash = "0123456789abcdef0123456789abcdef01234567"
+    check_pin(path, "$hash\n", "esp-tools", hash)?
+    assert (try check_pin(path, hash, "esp-tools", hash)) is .Err(_)
+    assert (try check_pin(path, "$hash\r\n", "esp-tools", hash)) is .Err(_)
+    assert (try check_pin(path, "$hash\n", "esp-tools", hash.replace("0", "1"))) is .Err(_)
+}
+
+test "PAC lock binds the producer revision to the raw snapshot digest" {
+    let digest = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    let lock = "esp-pacs sample\npac.blood $digest\n"
+    assert pac_lock("sample", b"abc") == lock
+    assert pac_lock("sample", b"abc\n") != lock
+}

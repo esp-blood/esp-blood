@@ -1,0 +1,195 @@
+namespace index
+
+priv struct Invalid { reason: str }
+
+priv fn repositories() -> [str; 6] {
+    ["esp-hal", "esp-pacs", "esp-idf", "esp-bsp", "demos", "esp-tools"]
+}
+
+priv fn parse_lock(text: str) -> Map<str, str> fails { Invalid } {
+    let lines = text.lines()
+    let repos = repositories()
+    if lines.len() != repos.len() {
+        fail Invalid { reason: "Expected exactly six dependency pins" }
+    }
+    let pins = Map.new<str, str>()
+    for i in 0..repos.len() {
+        let name = repos[i]
+        let pin = lines[i].strip_prefix("$name ") ?? ""
+        if pin.len() != 40 || !std.enc.is_lower_hex(pin) {
+            fail Invalid { reason: "Bad pin for $name" }
+        }
+        pins.insert(name.clone(), pin)
+    }
+    pins
+}
+
+// Match the two link forms used in the guides, ignoring anchors and HTTPS URLs.
+priv fn local_links(text: str) -> Vec<str> {
+    let paths = Vec.new<str>()
+    let at: u64 = 0
+    while at < text.len() {
+        let md = text.find_from("](", at) ?? text.len()
+        let html = text.find_from("href=\"", at) ?? text.len()
+        if md == text.len() && html == text.len() { break }
+        let start = if md < html { md + 2 } else { html + 6 }
+        let end = text.find_from(if md < html { ")" } else { "\"" }, start) ?? text.len()
+        if end == text.len() {
+            at = start
+            continue
+        }
+        let link = text[start..end]
+        let path = link[..link.find("#") ?? link.len()]
+        if path.len() > 0 && !path.starts_with("https://") {
+            paths.push(path.clone())
+        }
+        at = end + 1
+    }
+    paths
+}
+
+priv fn snippets(text: str) -> Vec<str> fails { Invalid } {
+    let blocks = Vec.new<str>()
+    let inside = false
+    let block = ""
+    for line in text.lines() {
+        if !inside {
+            inside = line == "```bash"
+        } else if line.starts_with("```") {
+            blocks.push(block)
+            block = ""
+            inside = false
+        } else {
+            block.push(line)
+            block.push("\n")
+        }
+    }
+    if inside { fail Invalid { reason: "Unclosed Bash block" } }
+    blocks
+}
+
+priv fn guide(name: str) -> Vec<str> needs { std.sys.Fs } fails { Invalid, std.sys.IoError, std.Malformed } {
+    let text = std.sys.Fs.read_text(name)?
+    for repo in repositories() {
+        if !text.contains("(https://github.com/esp-blood/$repo)") {
+            fail Invalid { reason: "$name lacks $repo" }
+        }
+    }
+    for path in local_links(text) {
+        let regular = try {
+            let resolved = std.sys.Fs.resolve(path)?
+            std.sys.Fs.stat(resolved)?.kind is .File
+        } catch { std.sys.IoError { .. } => false }
+        if !regular { fail Invalid { reason: "Missing file $path in $name" } }
+    }
+    snippets(text)?
+}
+
+priv fn check_guides() needs { std.sys.Fs, std.sys.Process } fails { Invalid, std.sys.IoError, std.Malformed } {
+    let english = guide("README.md")?
+    let chinese = guide("README.zh_CN.md")?
+    if english.is_empty() || english != chinese {
+        fail Invalid { reason: "Quick starts must match" }
+    }
+    for block in english {
+        let cmd = std.sys.command("bash")
+        std.sys.arg(mut cmd, "-n")
+        std.sys.arg(mut cmd, "-c")
+        std.sys.arg(mut cmd, block)
+        let output = std.sys.Process.run_status(cmd)?
+        if !(output.status is .Code(0)) {
+            fail Invalid { reason: "Invalid Bash example: ${output.stderr}" }
+        }
+    }
+}
+
+// Read committed bytes only. Never fetch missing objects or honor replacements.
+priv fn git(path: str, kind: str, object: str) -> Vec<u8>
+    needs { std.sys.Process } fails { Invalid, std.sys.IoError } {
+    let cmd = std.sys.command("env")
+    for arg in ["GIT_NO_LAZY_FETCH=1", "GIT_ALLOW_PROTOCOL=", "git", "--no-replace-objects",
+                "-C", path.clone(), "cat-file", kind.clone(), object.clone()] {
+        std.sys.arg(mut cmd, arg)
+    }
+    let output = std.sys.run_bytes(cmd, 0)?
+    if !(output.status is .Code(0)) || output.truncated {
+        let detail = std.text.from_utf8_lossy(output.stderr)
+        fail Invalid { reason: "Cannot read $path $object: $detail" }
+    }
+    output.stdout
+}
+
+priv fn check_pin(path: str, actual: [u8], dep: str, expected: str) fails { Invalid } {
+    if !std.bytes.eq(actual, "$expected\n") {
+        fail Invalid { reason: "$path differs from $dep" }
+    }
+}
+
+priv fn pac_lock(revision: str, source: [u8]) -> str {
+    let digest = std.enc.hex_str(std.crypto.sha256(source))
+    "esp-pacs $revision\npac.blood $digest\n"
+}
+
+priv fn verify(workspace: str, pins: Map<str, str>)
+    needs { std.sys.Process } fails { Invalid, std.sys.IoError, std.NotFound } {
+    for repo in repositories() {
+        let rev = pins.get(repo)?
+        if !std.bytes.eq(git("$workspace/$repo", "-t", rev)?, "commit\n") {
+            fail Invalid { reason: "Expected $repo commit $rev" }
+        }
+    }
+    for edge in [
+        ("esp-hal", "tools.rev", "esp-tools"),
+        ("esp-bsp", "sdk.rev", "esp-hal"),
+        ("demos", "sdk.rev", "esp-hal"),
+        ("demos", "bsp.rev", "esp-bsp"),
+        ("demos", "idf.rev", "esp-idf"),
+    ] {
+        let (repo, file, dep) = edge
+        let rev = pins.get(repo)?
+        let expected = pins.get(dep)?
+        let actual = git("$workspace/$repo", "blob", "$rev:$file")?
+        check_pin("$repo/$file", actual, dep, expected)?
+    }
+    let sdk = pins.get("esp-hal")?
+    let pacs = pins.get("esp-pacs")?
+    let prefix = "$sdk:esp-hal/esp32s3/pac."
+    let source = git("$workspace/esp-hal", "blob", "${prefix}blood")?
+    let expected = pac_lock(pacs, source)
+    if !std.bytes.eq(git("$workspace/esp-hal", "blob", "${prefix}lock")?, expected) {
+        fail Invalid { reason: "PAC lock mismatch" }
+    }
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+    let args = std.os.args()
+    let usage = "Usage: esp run .github/check [--workspace PATH]"
+    try {
+        if args.len() == 1 && (args[0] == "--help" || args[0] == "-h") {
+            std.sys.Stdio.write_out("$usage\n")?
+            return 0
+        }
+        let workspace = if args.len() == 2 && args[0] == "--workspace" {
+            args[1].clone()
+        } else if args.len() == 1 {
+            args[0].strip_prefix("--workspace=") ?? ""
+        } else { "" }
+        if !args.is_empty() && workspace.is_empty() {
+            std.sys.Stdio.eprintln(usage)
+            return 2
+        }
+        let pins = parse_lock(std.sys.Fs.read_text("versions.lock")?)?
+        check_guides()?
+        std.sys.Stdio.write_out("Checked both guides and six revision formats\n")?
+        if !workspace.is_empty() {
+            verify(workspace, pins)?
+            std.sys.Stdio.write_out("Checked dependency commits, consumer pins and register snapshot digest\n")?
+        }
+        0
+    } catch {
+        Invalid { reason } => { std.sys.Stdio.eprintln(reason); 1 },
+        std.sys.IoError { kind, path } => { std.sys.Stdio.eprintln("$path: ${kind.message()}"); 1 },
+        std.Malformed { .. } => { std.sys.Stdio.eprintln("Expected UTF-8 input"); 1 },
+        std.NotFound { .. } => { std.sys.Stdio.eprintln("Unknown dependency"); 1 },
+    }
+}

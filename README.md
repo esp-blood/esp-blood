@@ -9,7 +9,7 @@
 
 Build a standalone program for the ESP32-S3 in [Blood](https://github.com/anomalyco/blood),
 or call Blood functions from an existing ESP-IDF project. This index connects
-the five repositories that implement and test those paths.
+the six repositories that implement and test those paths.
 
 > **v0.1.0-alpha · Private source preview**
 >
@@ -18,26 +18,31 @@ the five repositories that implement and test those paths.
 
 ## Run your first program
 
-Start with just the native SDK. Follow its
-[toolchain setup](https://github.com/esp-blood/esp-hal#boot-a-console-program-in-qemu)
-to boot a small program in QEMU. Look for `ESP-BLOOD S3 OK` on UART0.
-You can do this without ESP-IDF or a physical device.
+Start with Git, Bash and the Blood 0.0.27 host compiler. Clone the SDK
+and select the revision of [esp-tools](https://github.com/esp-blood/esp-tools)
+recorded in `esp-hal/tools.rev`. Add its `bin` directory to `PATH` and
+run the SDK checks from the SDK root.
 
 ```bash
 git clone https://github.com/esp-blood/esp-hal.git
+git clone https://github.com/esp-blood/esp-tools.git
+git -C esp-tools checkout --detach "$(cat esp-hal/tools.rev)"
+export PATH="$PWD/esp-tools/bin:$PATH"
 cd esp-hal
-python3 tools/ci/check.py
+esp run tools/ci/check
 ```
 
-This first check needs Python 3.12 and Bash. It checks the register
-snapshot and foreign function declarations. The
-[console example](https://github.com/esp-blood/esp-hal/tree/main/tests/rt/hello)
-shows how to bind an output service and write bytes in Blood.
+This checks the register snapshot and foreign function declarations.
+Then follow the [QEMU guide](https://github.com/esp-blood/esp-hal#boot-a-console-program-in-qemu)
+to boot the [console example](https://github.com/esp-blood/esp-hal/tree/main/tests/rt/hello).
+Look for `ESP-BLOOD S3 OK` on UART0. You can do this without ESP-IDF
+or a physical device.
 
 ## Choose a repository
 
 | I want to… | Repository | What lives there |
 | --- | --- | --- |
+| Build, verify or run a firmware image | [esp-tools](https://github.com/esp-blood/esp-tools) | Blood command-line tools, image packaging and QEMU checks |
 | Boot from ROM or drive a peripheral | [esp-hal](https://github.com/esp-blood/esp-hal) | HAL, startup, allocation, scheduling, console and backtraces |
 | Check register addresses and masks | [esp-pacs](https://github.com/esp-blood/esp-pacs) | Register maps, generator and upstream comparisons |
 | Add Blood to an ESP-IDF project | [esp-idf](https://github.com/esp-blood/esp-idf) | Optional CMake adapter for a static archive and its header |
@@ -46,17 +51,20 @@ shows how to bind an output service and write bytes in Blood.
 
 ## Reproduce a compatible set
 
-Start in this index checkout with the other five repositories cloned
-beside it. The [lock file](versions.lock) records full Git commits.
-Run the following command to compare their dependencies offline.
+Clone the six repositories alongside this index. The [lock file](versions.lock)
+records full Git commits. From the index root, use the pinned `esp-tools`
+to check the guides and lock format, then verify the dependencies offline.
 
 ```bash
-python3 .github/check.py --workspace ..
+esp run .github/check
+esp run .github/check --workspace ..
 ```
 
-The check reads committed Git objects, leaves working trees untouched
-and reports missing revisions. CI checks both guides and the lock format
-without access to sibling repositories. Review the
+The first command checks both guides and the lock format. It requires
+no sibling checkouts once `esp` is installed. The second reads committed
+Git objects, leaving working trees untouched. It checks every revision,
+the consumer pins (including `esp-hal/tools.rev`) and the SHA-256 digest
+of the register snapshot. Review the
 [architecture](https://github.com/esp-blood/esp-hal/blob/main/docs/architecture.md),
 [coverage](https://github.com/esp-blood/esp-hal/blob/main/docs/parity.md)
 and [roadmap](https://github.com/esp-blood/esp-hal/blob/main/docs/roadmap.md)

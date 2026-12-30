@@ -5,7 +5,13 @@ Begin with `git status --short --branch` and preserve unrelated edits.
 
 ## Scope and validation
 
-Keep only navigation, version metadata and project policy here. Maintain both language editions and run `python3 .github/check.py`. Run it again with `--workspace ..` against the sibling checkouts before changing the release lock.
+Keep navigation, version metadata, project policy and the index checker here.
+Maintain both language editions. Use host Blood 0.0.27, Bash and the pinned
+`esp` command from [esp-tools](https://github.com/esp-blood/esp-tools) on `PATH`.
+From the index root, run `esp run .github/check`. Before changing the release
+lock, run `esp run .github/check --workspace ..` with all six sibling Git
+checkouts available locally. Check that the pinned SDK's `tools.rev`
+agrees with the `esp-tools` entry.
 
 ## Work in small verified steps
 

@@ -1,0 +1,5 @@
+Package {
+    name: "index"
+    entry: "index.main"
+    caps: [.Env, .Fs, .Process, .Stdio]
+}
