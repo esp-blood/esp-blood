@@ -67,7 +67,7 @@ def test(work):
                      "esp_blood_load32", "esp_blood_store32"):
             if name not in names:
                 sys.exit(f"missing {name}")
-        if ("__wrap_blood_main" in names) != wrapped or names & {"hello_anchor", "hal_roots"}:
+        if ("__wrap_blood_main" in names) != wrapped or names & {"hello_anchor", "entry_roots"}:
             sys.exit("incorrect test entry or retained compiler anchor")
         run(sys.executable, ROOT / "tools/verify_rt.py", elf, image)
         self_test(elf.read_bytes(), image.read_bytes())

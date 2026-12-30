@@ -7,7 +7,7 @@ trap 'rm -rf "$tmp"' EXIT
 unset IDF_PATH IDF_TOOLS_PATH
 cd "$tmp"
 mkdir tools esp-hal
-cp "$root"/tools/{bootstrap-compiler.sh,build-library.sh,build-native-hal.py} tools/
+cp "$root"/tools/{bootstrap-compiler.sh,build-library.sh,build-native-hal.py,bare.py} tools/
 cp -R "$root/esp-hal/esp32s3" esp-hal/
 
 # Exercise a checked operation with a dynamic operand in a disposable entry.
@@ -28,7 +28,7 @@ pub fn checked_test(value: i32) -> i32 {
 """)
 PY
 ./tools/build-native-hal.py out
-if grep -Eq 'blood_(last_trap|thread|cdylib)|hal_roots' out/esp32s3_hal.h; then
+if grep -Eq 'blood_(last_trap|thread|cdylib)|entry_roots' out/esp32s3_hal.h; then
     echo "unsupported runtime API in native header" >&2
     exit 1
 fi
