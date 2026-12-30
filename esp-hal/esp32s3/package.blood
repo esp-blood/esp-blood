@@ -1,0 +1,12 @@
+Package {
+    name: "esp32s3_gpio"
+    caps: []
+    ffi: Ffi {
+        symbols: [
+            "esp32s3_gpio_read",
+            "esp32s3_gpio_write",
+            "esp_blood_load32",
+            "esp_blood_store32",
+        ]
+    }
+}
