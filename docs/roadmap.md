@@ -1,12 +1,13 @@
 # Roadmap
 
-The first release candidate targets ESP32-S3 through ESP-IDF. The Watcher demo\nprovides the initial board-specific integration test.
+The first release candidate targets ESP32-S3 through ESP-IDF. The Watcher demo
+provides the initial board-specific integration test.
 The [coverage map](parity.md) defines the wider goal. The
 [demo verification record](https://github.com/esp-blood/demos/blob/main/docs/verification.md) describes observed results.
 These are planning estimates for one engineer with hardware available.
 Compiler or BSP defects can extend them. No release date is committed.
 
-## Watcher milestones
+## SDK milestones and integration checks
 
 | Unit | Effort | Deliverable and evidence required to close |
 | --- | ---: | --- |
