@@ -1,0 +1,26 @@
+esp-blood landing page
+Copyright 2026 esp-blood contributors
+
+Original source and text are available under MIT OR Apache-2.0.
+See LICENSE-MIT and LICENSE-APACHE. Branding, logos and trademarks
+are outside the source license.
+
+The chip artwork is an AI-generated concept illustration based on
+the project mark. The sharing preview uses this artwork. Neither is
+a photograph of an Espressif product. The Watcher illustration is an
+original drawing based on Seeed Studio's published hardware references
+and the v0.1.0-alpha demo. No vendor photograph or recording is bundled.
+https://wiki.seeedstudio.com/watcher_hardware_overview/
+https://wiki.seeedstudio.com/watcher_operation_guideline/
+https://github.com/esp-blood/demos/blob/v0.1.0-alpha/examples/watcher-native/ui.blood
+
+The original quick start commands are taken from esp-blood/esp-blood
+and esp-blood/esp-hal at v0.1.0-alpha under MIT OR Apache-2.0.
+
+Latin variable fonts are unmodified files supplied by Fontsource.
+Space Grotesk and Inter are licensed under the SIL Open Font License 1.1.
+https://www.npmjs.com/package/@fontsource-variable/space-grotesk/v/6.0.2
+https://www.npmjs.com/package/@fontsource-variable/inter/v/6.0.2
+See assets/fonts/space-grotesk-OFL.txt and assets/fonts/inter-OFL.txt.
+
+esp-blood is independent of Espressif, Seeed Studio and esp-rs.
