@@ -1,5 +1,0 @@
-Package {
-    name: "roundtrip"
-    caps: []
-    ffi: Ffi { symbols: ["roundtrip_echo", "sdk_echo"] }
-}
