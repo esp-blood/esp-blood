@@ -28,6 +28,16 @@ def offline():
                           pac.OUTPUT.read_text(), re.MULTILINE)
     check([(name, int(word, 16)) for name, word in literals] == list(symbols.items()),
           "missing or wrong Blood declaration")
+
+    def layout(instance):
+        prefix = f"PAC_{instance}_"
+        base = symbols[prefix + "BASE"]
+        return {key[len(prefix):]: value if key.endswith("_MASK") else value - base
+                for key, value in symbols.items() if key.startswith(prefix)}
+
+    for first, second in (("I2C0", "I2C1"), ("SPI2", "SPI3")):
+        check(layout(first) == layout(second), f"inconsistent {first} and {second} layout")
+
     invalid = [
         ("@GPIO", "@UNKNOWN"),
         ("@SYSTEM", "@GPIO"),
@@ -38,6 +48,13 @@ def offline():
         ("T1_EN=31:31", "T1_EN=32:31"),
         ("T1_EN=31:31", "T1_EN=30:31"),
         ("T1_EN=31:31", "T1_EN=31:30"),
+        ("@I2C1 60027000", "@I2C1 60013000"),
+        ("@SPI3 60025000", "@UART1 60025000"),
+        ("@SPI3 60025000", "@SPI3"),
+        ("@RTC_IO 60008400", "@RTC_IO 60008500"),
+        ("@SENS 60008800", "@SENS 60008400"),
+        ("TOUCH_PAD1 088", "TOUCH_PAD1 400"),
+        ("@RMT 60016000", "@RMT 60016400"),
     ]
     for old, new in invalid:
         try:
@@ -53,20 +70,24 @@ def macro(key):
     # Account for the instance naming in Espressif's S3 headers.
     block, name = next((b, key[len(b)+5:]) for b in pac.BLOCKS if key.startswith(f"PAC_{b}_"))
     if name == "BASE":
-        special = {"TIMG1": "TIMERGROUP1", "UART0": "UART", "I2C1": "I2C1_EXT"}
+        special = {"TIMG1": "TIMERGROUP1", "UART0": "UART", "I2C0": "I2C_EXT",
+                   "I2C1": "I2C1_EXT", "I2S0": "I2S", "RTC_IO": "RTCIO",
+                   "RTC_CNTL": "RTCCNTL"}
         return f"DR_REG_{special.get(block, block)}_BASE"
-    prefix = block.rstrip("012") + "_"
+    prefix = block.rstrip("0123") + "_"
+    if block == "RTC_IO" and name.startswith("GPIO_"):
+        prefix = "RTC_"
     if name.endswith("_MASK"):
         return ("" if block == "IO_MUX" else prefix) + name[:-5] + "_M"
-    index = {"TIMG1": "(1)", "SPI2": "(2)", "UART0": "(0)", "UART1": "(1)"}
+    index = {"TIMG1": "(1)", "SPI2": "(2)", "SPI3": "(3)", "I2S0": "(0)",
+             "UART0": "(0)", "UART1": "(1)"}
     return prefix + name + "_REG" + index.get(block, "")
 
 
 def headers(idf, symbols):
     components = idf / "components"
     soc = components / "soc/esp32s3"
-    # i2c_reg.h expects its caller to select the instance for DR_REG_I2C_BASE.
-    code = ["#define DR_REG_I2C_BASE REG_I2C_BASE(1)"]
+    code = []
     for row in pac.HEADERS.read_text().splitlines():
         digest, path = row.split()
         header = components / path
@@ -74,6 +95,10 @@ def headers(idf, symbols):
         if path.endswith("_reg.h"):
             code.append(f'#include "soc/{header.name}"')
     for key, value in symbols.items():
+        # i2c_reg.h references DR_REG_I2C_BASE when each macro expands.
+        if key in ("PAC_I2C0_BASE", "PAC_I2C1_BASE"):
+            instance = key.removeprefix("PAC_I2C").removesuffix("_BASE")
+            code.extend(["#undef DR_REG_I2C_BASE", f"#define DR_REG_I2C_BASE REG_I2C_BASE({instance})"])
         code.append(f'_Static_assert((uint32_t)({macro(key)}) == {value}u, "{key}");')
     subprocess.run(["cc", "-std=c17", "-fsyntax-only", "-I", soc / "include",
                     "-I", soc / "register", "-I", components / "esp_common/include",

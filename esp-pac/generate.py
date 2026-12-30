@@ -9,46 +9,62 @@ HERE = Path(__file__).resolve().parent
 MAP = HERE / "esp32s3.regs"
 HEADERS = HERE / "headers.sha256"
 OUTPUT = HERE.parent / "esp-hal/esp32s3/pac.blood"
-BLOCKS = {"GPIO", "IO_MUX", "SYSTEM", "TIMG1", "SPI2", "I2C1", "UART0", "UART1", "LEDC", "GDMA"}
+BLOCKS = {"GPIO", "IO_MUX", "SYSTEM", "TIMG1", "SPI2", "SPI3", "I2C0", "I2C1",
+          "UART0", "UART1", "LEDC", "GDMA", "I2S0", "RMT", "SENS", "APB_SARADC",
+          "RTC_IO", "RTC_CNTL"}
+# ESP-IDF v6.0.2 reg_base.h places these RTC blocks in adjacent 1 KiB windows.
+RTC_BLOCKS = {"SENS", "RTC_IO", "RTC_CNTL"}
 
 
 def symbols(source):
     """Map source names to 32-bit addresses and shifted masks, in declaration order."""
-    result = {}
-    blocks, bases = set(), set()
-    block = None
+    registers = {}
+    reserved = set()
+    instances = []
+    last = -1
     for line, raw in enumerate(source.splitlines(), 1):
         def require(valid, message):
             if not valid:
                 raise ValueError(f"esp32s3.regs:{line}: {message}")
 
-        def add(name, value):
-            key = f"PAC_{block}_{name}"
-            require(key not in result, f"duplicate {key}")
-            result[key] = value
+        def add(name, value, address=False):
+            for block in instances:
+                entries = registers[block]
+                require(name not in entries, f"duplicate {block}_{name}")
+                entries[name] = value + entries["BASE"] if address else value
 
         if not raw or raw.startswith("#"):
             continue
-        name, word, *fields = raw.split()
-        if name.startswith("@"):
-            require(block is None or last >= 0, f"empty block {block}")
-            block = name[1:]
-            require(block in BLOCKS and block not in blocks, f"unexpected block {block}")
-            require(not fields and re.fullmatch(r"600[0-9a-f]{2}000", word), "invalid base")
-            base = int(word, 16)
-            require(base not in bases, "duplicate base")
-            blocks.add(block)
-            bases.add(base)
+        tokens = raw.split()
+        require(len(tokens) >= 2, "missing address or offset")
+        if tokens[0].startswith("@"):
+            require(not instances or last >= 0, "empty block")
+            require(len(tokens) % 2 == 0, "missing base")
+            instances = [item.removeprefix("@") for item in tokens[::2]]
+            if len(instances) > 1:
+                require(instances in (["SPI2", "SPI3"], ["I2C0", "I2C1"]), "invalid shared layout")
+            for block, tag, number in zip(instances, tokens[::2], tokens[1::2]):
+                require(tag == "@" + block and block in BLOCKS and block not in registers,
+                        f"unexpected block {block}")
+                require(re.fullmatch(r"600[0-9a-f]{5}", number), "invalid base")
+                base = int(number, 16)
+                span = 0x400 if block in RTC_BLOCKS else 0x1000
+                require(base % span == 0, "misaligned base")
+                pages = range(base, base + span, 0x400)
+                require(reserved.isdisjoint(pages), "overlapping blocks")
+                reserved.update(pages)
+                registers[block] = {"BASE": base}
             last = -1
-            add("BASE", base)
             continue
 
-        require(block and re.fullmatch(r"[A-Z][A-Z0-9_]*", name), "invalid register")
+        name, word, *fields = tokens
+        require(instances and re.fullmatch(r"[A-Z][A-Z0-9_]*", name), "invalid register")
         require(re.fullmatch(r"[0-9a-f]{3}", word), "invalid offset")
         offset = int(word, 16)
-        require(offset % 4 == 0 and offset > last, "unaligned or unordered offset")
+        require(offset < span, "register outside block")
+        require(offset % 4 == 0 and last < offset, "unaligned or unordered offset")
         last = offset
-        add(name, base + offset)
+        add(name, offset, address=True)
         used = 0
         for field in fields:
             match = re.fullmatch(r"([A-Z][A-Z0-9_]*)=([0-9]+):([0-9]+)", field)
@@ -59,9 +75,10 @@ def symbols(source):
             require(not used & mask, f"overlapping field {field}")
             used |= mask
             add(match[1] + "_MASK", mask)
-    if blocks != BLOCKS or last < 0:
+    if registers.keys() != BLOCKS or last < 0:
         raise ValueError("incomplete ESP32-S3 register map")
-    return result
+    return {f"PAC_{block}_{name}": value for block, entries in registers.items()
+            for name, value in entries.items()}
 
 
 def render():
@@ -76,7 +93,7 @@ def render():
     for name, value in symbols(MAP.read_text()).items():
         if name.endswith("_BASE"):
             block = name[4:-5]
-            header = "timer_group" if block == "TIMG1" else block.rstrip("012").lower()
+            header = "timer_group" if block == "TIMG1" else block.rstrip("0123").lower()
             lines.extend(["", f"// reg_base.h and {header}_reg.h"])
         lines.append(f"priv const {name}: u32 = 0x{value:08x}u32")
     return ("\n".join(lines) + "\n").encode("ascii")
