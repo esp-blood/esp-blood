@@ -1,0 +1,113 @@
+# SenseCAP Watcher native BSP
+
+[Board code](../boards/sensecap-watcher/board.blood) uses the ESP32-S3 HAL
+directly. All operations are explicit. Linking the package leaves pads,
+peripheral clocks and power rails untouched. The physical board revision is
+unknown. No board or electrical measurements have been made.
+
+## Before use
+
+- Match the actual PCB, SoC package and wiring to the
+  [Seeed pin definitions](https://github.com/Seeed-Studio/SenseCAP-Watcher-Firmware/blob/8e37f7ccd3d836bb99f483e0f6e74e8252406644/components/sensecap-watcher/include/sensecap-watcher.h).
+  Use stable independent power. The BSP does not establish battery hold,
+  configure a charger or replay the vendor's system power sequence.
+- Reserve pads and controllers after boot. Serialize complete calls, including
+  all reads and writes to the shared expander. No other task, interrupt, core
+  or I²C master may update its state during a call. The BSP has no owner table
+  or lock. Check the [GPIO requirements](gpio-init.md) before attaching.
+- The board functions below use signed 32-bit arguments and results. Setup
+  and control return 0 on success. Stop on the first error. A failure can leave pads,
+  controllers or outputs partially configured. Review the state and follow
+  [I²C recovery](i2c.md) before retrying a failed transaction.
+
+## Bus and button
+
+Verify a 40 MHz crystal, external pull-ups compatible with both sides of the
+bus and no differential clock on GPIO47/48. Check the voltage domain first.
+GPIO47/48 operate at 1.8 V on ESP32-S3R8V and ESP32-S3R16V per the
+[ESP32-S3 datasheet](https://www.espressif.com/sites/default/files/documentation/esp32-s3_datasheet_en.pdf)
+v2.2 p. 18 note 4.
+
+1. Call `watcher_bus_init()` once. It releases SDA GPIO47 and SCL GPIO48 as
+   open-drain lines with internal pulls disabled, following Seeed's
+   [bsp_i2c_bus_init](https://github.com/Seeed-Studio/SenseCAP-Watcher-Firmware/blob/8e37f7ccd3d836bb99f483e0f6e74e8252406644/components/sensecap-watcher/sensecap-watcher.c#L230-L245).
+   If either sample is low, it returns −8 before enabling I²C0. Otherwise
+   it sets up I²C0 for 400 kHz. It sends no transaction to the expander.
+2. Call `watcher_button(polls)` for the active-low push switch. It reads
+   the PCA9535 at 7-bit address `0x21`, checks P0.3 is an input (−8 on
+   mismatch) and accounts for the polarity register. It returns 1 for
+   pressed, 0 for released or a negative error. This never writes a
+   configuration or output register. Reading input port 0 can acknowledge
+   a pending interrupt on that port. Coordinate with any interrupt consumer.
+
+Pass 1–65535 for `polls` in each expander API. Values outside this range
+return −1 before I/O. The budget applies to each HAL wait. It is not a
+duration. The [PCA9535 datasheet](https://www.ti.com/lit/ds/symlink/pca9535.pdf)
+SCPS129K §8.3.2.3 describes the register map, latch, polarity and direction.
+The reference BSP at CodeCraft revision `e9305c77` confirms the address in
+`devices/sensecap-watcher/targets/bsp/src/bsp_io_expander.c`.
+
+## Wheel
+
+Disable pad JTAG on GPIO41 and GPIO42, confirm external bias on both
+phases and call `watcher_wheel_init()` to configure both inputs without
+pulls. This is independent of the I²C button.
+
+- `watcher_wheel_read()` returns the two-bit state `AB`, with GPIO41 as A
+  and GPIO42 as B. It samples A, B, A and reports −8 when A changes during
+  sampling. Ignore failed samples. These reads are not atomic.
+- Keep the last valid state in the application. Call
+  `watcher_wheel_step(previous, current)` only on valid samples. This pure
+  function returns +1 per edge for `00 → 10 → 11 → 01 → 00`, −1 per reverse
+  edge and 0 for no change. Unlike the I/O functions, −1 is a valid count.
+  Out-of-range inputs return −2. If both bits changed, −3 means a skipped
+  transition. Rebase on the current state without counting that transition.
+
+The sign follows the PCNT edge and level actions in the reference
+`bsp_knob.c` at `e9305c77`. Polling can miss edges and has no hardware glitch
+filter. Debounce and calibration of direction and counts per detent belong
+to the application.
+
+## LCD power and backlight
+
+Only enable the rail after confirming that system power is stable, that
+the shared LCD and touch devices can be powered and that all attached signal
+lines are safe. Board initialization alone leaves the rail unchanged.
+
+1. After bus setup, explicitly call `watcher_lcd_power_on(polls)`. It reads
+   port 1 output and direction, sets only P1.1 in the latch, checks readback,
+   then clears only P1.1 in the direction register to drive high. It skips
+   unchanged writes and checks both whole bytes. A mismatch returns −8.
+   A failed write may already have reached the chip. A successful readback
+   does not measure the rail. No system power bit or power-off API is used.
+2. Allow at least 50 ms before using the panel, following Seeed's
+   [bsp_io_expander_init](https://github.com/Seeed-Studio/SenseCAP-Watcher-Firmware/blob/8e37f7ccd3d836bb99f483e0f6e74e8252406644/components/sensecap-watcher/sensecap-watcher.c#L145-L171)
+   and the shared-rail sequence in `bsp_display.c` at `e9305c77`. The
+   caller supplies the delay and handles panel initialization separately.
+3. Reserve [LEDC](pwm.md) channel 1 and timer 1. Call
+   `watcher_backlight_init()` for GPIO8 at 5 kHz, active high, starting
+   at zero duty. A second init returns −3 before changing GPIO8. If pad
+   setup or routing fails, the BSP attempts to stop the new channel.
+   Once the display is ready, use
+   `watcher_backlight_set(percent)`. It clamps to 0–100 and requests
+   `floor(1024 × percent / 100)` counts per the
+   [Seeed backlight driver](https://github.com/Seeed-Studio/SenseCAP-Watcher-Firmware/blob/8e37f7ccd3d836bb99f483e0f6e74e8252406644/components/sensecap-watcher/sensecap-watcher.c#L565-L601).
+   A −3 result can indicate a pending update or inactive channel. Check
+   the binding and wait for completion before another request.
+
+## Verification boundary
+
+The [host tests](../tests/boards/sensecap-watcher/host.c) use a fake HAL.
+They exercise error propagation at every setup step, stuck lines, button
+polarity, all 65,536 output and direction byte pairs, mismatched readback,
+interrupted writes, wheel transitions and brightness limits. On a matched
+board, separately check bus levels and timing, button and encoder behavior,
+unchanged power controls, rail stabilization and the LEDC waveform before
+claiming physical support.
+
+See the [panel contract](watcher-panel.md) for SPI3 setup, startup
+records and RGB565 writes. The [integration test](../tests/boards/sensecap-watcher/integration.c)
+replaces only MMIO and checks the Blood HAL beneath the BSP, including
+a second backlight init while the first channel still owns GPIO8.
+Run the [package checks](standalone.md#native-packages) for host and
+ESP32-S3. The emulated probe exercises the pure wheel decoder.

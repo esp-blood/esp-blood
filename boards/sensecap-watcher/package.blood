@@ -1,0 +1,36 @@
+Package {
+    name: "watcher"
+    caps: []
+    ffi: Ffi {
+        symbols: [
+            "watcher_panel_attach",
+            "watcher_panel_fill",
+            "watcher_panel_span",
+            "esp32s3_qspi_init",
+            "esp32s3_qspi_route",
+            "esp32s3_qspi_prepare",
+            "esp32s3_qspi_stage",
+            "esp32s3_qspi_send",
+            "watcher_bus_init",
+            "watcher_button",
+            "watcher_lcd_power_on",
+            "watcher_wheel_init",
+            "watcher_wheel_read",
+            "watcher_wheel_step",
+            "watcher_backlight_init",
+            "watcher_backlight_set",
+            "esp32s3_gpio_claim_input",
+            "esp32s3_gpio_claim_output",
+            "esp32s3_gpio_read",
+            "esp32s3_i2c0_enable",
+            "esp32s3_i2c0_init",
+            "esp32s3_i2c0_route",
+            "esp32s3_i2c0_read_reg",
+            "esp32s3_i2c0_write_reg",
+            "esp32s3_pwm_channel_start",
+            "esp32s3_pwm_channel_route",
+            "esp32s3_pwm_channel_stop",
+            "esp32s3_pwm_channel_duty",
+        ]
+    }
+}
