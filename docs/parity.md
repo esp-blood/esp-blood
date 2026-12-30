@@ -3,7 +3,8 @@
 The first SDK target is ESP32-S3 with ESP-IDF. The [demos repository](https://github.com/esp-blood/demos) exercises it on SenseCAP Watcher.
 Parity means each upstream capability has a destination in esp-blood.
 A destination can be an existing tool, a generated binding, a Blood module, or a retired feature.
-All destinations below are **plans**. This inventory establishes no build or hardware results.
+The tables track planned coverage. See [native GPIO](gpio.md) for the
+initial ESP32-S3 implementation and the limits of its verification.
 
 ## Upstream evidence
 

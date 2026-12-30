@@ -7,6 +7,14 @@ The [coverage map](parity.md) defines the wider goal. The
 These are planning estimates for one engineer with hardware available.
 Compiler or BSP defects can extend them. No release date is committed.
 
+## Current progress
+
+The Watcher application now runs its startup, rendering, input loop, and
+recovery logic in Blood through ESP-IDF services. The independent
+[native GPIO driver](gpio.md) covers input samples and output latches on
+preconfigured ESP32-S3 pins. Neither effort qualifies a board or completes
+the bare-metal runtime. Pin ownership and mux setup are the next GPIO steps.
+
 ## SDK milestones and integration checks
 
 | Unit | Effort | Deliverable and evidence required to close |

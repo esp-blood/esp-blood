@@ -25,6 +25,11 @@ The [ABI fixture](../tests/abi) is board independent. A host process exercises
 the C → Blood → C call. Target inspection checks machine type and symbols.
 Neither check can qualify a device. See the [build guide](build.md).
 
+The [ESP32-S3 GPIO package](gpio.md) is a second, independent path.
+Blood owns register selection and bit operations. Two Xtensa routines
+supply memory access. The package has no board policy or ESP-IDF GPIO
+driver dependency. The compiler still emits platform runtime imports.
+
 ## Repository boundary
 
 [esp-blood/demos](https://github.com/esp-blood/demos) owns each application's
@@ -38,7 +43,7 @@ is the first integration consumer. Application-specific checks belong there.
 ## Intended package boundaries
 
 The table defines responsibilities as the SDK grows. Introduce a package
-when a testable consumer exists. The first build implements only the path above.
+when a testable consumer exists. Current implementation is limited to the paths above.
 
 | Layer | Proposed packages or location | Responsibility |
 | --- | --- | --- |
@@ -57,9 +62,9 @@ they warrant a separate repository.
 ## Backend choice
 
 Use one backend per image. IDF supplies a known boot path and vendor drivers
-while we measure Blood on Xtensa. For bare metal, start on a RISC-V chip and
-check startup, linker sections, clocks, traps, and interrupts before adding
-peripherals. IDF and bare-metal drivers must never own the same peripheral.
+while we measure Blood on Xtensa. The S3 GPIO prototype tests individual
+operations. For a full bare-metal runtime, start on a RISC-V chip and check
+startup, linker sections, clocks, traps, and interrupts before adding peripherals. IDF and bare-metal drivers must never own the same peripheral.
 A target record must identify chip revision constraints, core type, supported
 backend, memory layout, and board variant. Keep coprocessor images separate.
 

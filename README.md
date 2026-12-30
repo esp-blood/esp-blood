@@ -62,15 +62,31 @@ The [CMake helper](esp-idf/blood.cmake) links both to your IDF component.
 See [the complete integration](docs/build.md#link-an-idf-component) for the
 required callback and directory layout.
 
+## Native ESP32-S3 GPIO
+
+The [native GPIO driver](docs/gpio.md) reads configured inputs and sets or
+clears output latches. Blood chooses the register and mask. Two Xtensa
+assembly routines access memory. The host test uses simulated registers.
+The target check links the packaged driver without the ESP-IDF GPIO driver.
+Pin setup, board qualification, and bare-metal startup remain open.
+
+```bash
+./tests/check-hal.sh host
+source "$HOME/Library/Caches/esp-blood-dev/idf/env.sh"
+./tests/check-hal.sh esp32s3
+out=$(mktemp -d)
+./tools/build-hal.sh esp32s3 "$out"
+```
+
 ## Find the right repository
 
 | Repository | What belongs there |
 | --- | --- |
-| [esp-blood](https://github.com/esp-blood/esp-blood) | Compiler setup, static libraries, CMake integration, and board-independent ABI tests |
+| [esp-blood](https://github.com/esp-blood/esp-blood) | Compiler setup, native GPIO, static libraries, CMake integration, and ABI tests |
 | [demos](https://github.com/esp-blood/demos) | Applications, board inputs, firmware checks, and physical test records |
 
 Start with the [SenseCAP Watcher demo](https://github.com/esp-blood/demos/tree/main/examples/watcher)
-to see how a Blood function controls the backlight through an ESP-IDF driver.
+to see Blood run the display, input loop, and brightness control through hardware services.
 The [coverage map](docs/parity.md) tracks the wider ESP family and the
 [esp-rs](https://github.com/esp-rs) capabilities that inform this independent project.
 

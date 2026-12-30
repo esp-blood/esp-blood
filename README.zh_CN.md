@@ -58,15 +58,30 @@ out=$(mktemp -d)
 通过 [CMake 集成模块](esp-idf/blood.cmake)把这对文件接入 IDF 组件。
 所需的回调和目录布局见[完整接入示例](docs/build.md#link-an-idf-component)。
 
+## ESP32-S3 原生 GPIO
+
+[原生 GPIO 驱动](docs/gpio.md)读取已配置的输入引脚，也能置位和清零输出锁存器。
+Blood 选择寄存器和位掩码，两个 Xtensa 汇编函数负责读写内存。
+主机测试使用模拟寄存器。目标检查链接打包后的驱动，不依赖 ESP-IDF 的 GPIO 驱动。
+引脚初始化、板级验证和裸机启动仍待完成。
+
+```bash
+./tests/check-hal.sh host
+source "$HOME/Library/Caches/esp-blood-dev/idf/env.sh"
+./tests/check-hal.sh esp32s3
+out=$(mktemp -d)
+./tools/build-hal.sh esp32s3 "$out"
+```
+
 ## 仓库分工
 
 | 仓库 | 内容 |
 | --- | --- |
-| [esp-blood](https://github.com/esp-blood/esp-blood) | 编译器准备、静态库构建、CMake 集成和独立于开发板的 ABI 测试 |
+| [esp-blood](https://github.com/esp-blood/esp-blood) | 编译器准备、原生 GPIO、静态库构建、CMake 集成和 ABI 测试 |
 | [demos](https://github.com/esp-blood/demos) | 应用示例、板级输入、固件检查和真机测试记录 |
 
 [SenseCAP Watcher 示例](https://github.com/esp-blood/demos/tree/main/examples/watcher)
-演示了 Blood 函数如何通过 ESP-IDF 驱动控制背光。
+演示了 Blood 如何通过硬件服务完成绘图、输入循环和背光控制。
 本项目独立开发，参考 [esp-rs](https://github.com/esp-rs) 的生态设计。
 更多 ESP 芯片和组件的规划见[能力映射](docs/parity.md)。
 
