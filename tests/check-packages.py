@@ -92,7 +92,7 @@ def host(work, panel_source):
 
 def target(work, panel_source):
     packages = (*SERVICES, "watcher")
-    startup, app, *libraries = compile_inputs(
+    start_object, app, *libraries = compile_inputs(
         "services", ROOT / "tests/rt/services", work, packages, panel_source)
     run(BUILD, "esp32s3", "board_probe", TEST / "probe", work / "probe")
     probe = work / "probe/libboard_probe.a"
@@ -109,7 +109,7 @@ def target(work, panel_source):
             exports.extend(re.findall(r"^extern \w+ (\w+)\(", header.read_text(), re.M))
         out = work / f"{name}-image"
         out.mkdir()
-        elf, image = link((startup, archive, *libraries), out,
+        elf, image = link((start_object, archive, *libraries), out,
                           *(f"-Wl,-u,{symbol}" for symbol in exports))
         symbols = subprocess.check_output(["xtensa-esp-elf-nm", "-g", elf], text=True)
         live = {line.split()[-1] for line in symbols.splitlines() if line.strip()}
