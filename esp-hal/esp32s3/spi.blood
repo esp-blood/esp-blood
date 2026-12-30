@@ -88,9 +88,9 @@ priv fn spi_frame_size(received: bool) -> i32 needs { Mmio } {
     (last >> 3u32).to_i32() + 1
 }
 
-priv fn spi_begin(count: i32) needs { Mmio } {
+priv fn spi_begin(last_bit: u32) needs { Mmio } {
     Mmio.store(PAC_SPI2_DMA_INT_CLR, SPI_FAULTS | SPI_DONE)
-    Mmio.store(PAC_SPI2_MS_DLEN, (count * 8 - 1).to_u32())
+    Mmio.store(PAC_SPI2_MS_DLEN, last_bit)
 }
 
 /// Start a fresh zero-filled frame. An omitted word sends zeros.
@@ -98,7 +98,7 @@ priv fn spi_begin(count: i32) needs { Mmio } {
 pub fn spi_prepare(count: i32) -> i32 needs { Mmio } {
     if count < 1 || count > 64 { return -1 }
     if !spi_idle() { return -3 }
-    spi_begin(count)
+    spi_begin((count * 8 - 1).to_u32())
     let words = (count + 3) / 4
     for index in 0..words {
         Mmio.store(spi_word(index), 0u32)
@@ -159,7 +159,7 @@ pub fn spi_result(index: i32) -> u32 needs { Mmio } {
 pub fn spi_transfer(value: i32, polls: i32) -> i32 needs { Mmio } {
     if value < 0 || value > 255 || !spi_valid_budget(polls) { return -1 }
     if !spi_idle() { return -3 }
-    spi_begin(1)
+    spi_begin(7u32)
     Mmio.store(spi_word(0), value.to_u32())
     let status = spi_run(polls)
     if status != 0 { return status }

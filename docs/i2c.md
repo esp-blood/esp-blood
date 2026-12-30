@@ -1,8 +1,9 @@
 # ESP32-S3 I²C register transfers
 
-The [Blood driver](../esp-hal/esp32s3/i2c.blood) owns I2C1 exclusively
-for a polled, single-master bus. A transaction reads 1–32 bytes or writes
-1–30 data bytes at an eight-bit register index. Verify that the target
+The [Blood driver](../esp-hal/esp32s3/i2c.blood) supports polled,
+single-master register transfers on I2C0 and I2C1. Both can read and
+write one byte at an eight-bit register index. I2C1 also supports bursts
+of 1–32 bytes on reads and 1–30 bytes on writes. Verify that the target
 supports the intended burst and register order. Use unshifted seven-bit
 addresses 0x08–0x77. The
 [reserved address groups](https://www.nxp.com/docs/en/user-guide/UM10204.pdf#page=16)
@@ -10,17 +11,32 @@ are excluded.
 
 ## Bring-up
 
+Choose one column and check each result before continuing. The
+[I2C0 clock and matrix code](../esp-hal/esp32s3/i2c0.blood) uses
+I2C_EXT0 exclusively. The original unnumbered API selects I2C1.
+
+| Step | I2C0 | I2C1 |
+| --- | --- | --- |
+| Enable and reset | `esp32s3_i2c0_enable()` | `esp32s3_i2c_enable()` |
+| Initialize timing | `esp32s3_i2c0_init(40000000, bus_hz)` | `esp32s3_i2c_init(40000000, bus_hz)` |
+| Connect pads | `esp32s3_i2c0_route(scl, sda)` | `esp32s3_i2c_route(scl, sda)` |
+| Write one byte | `esp32s3_i2c0_write_reg(address, reg, value, budget)` | `esp32s3_i2c_write_reg(address, reg, value, budget)` |
+| Read one byte | `esp32s3_i2c0_read_reg(address, reg, budget)` | `esp32s3_i2c_read_reg(address, reg, budget)` |
+
 1. Verify the board wiring, external pull-ups, voltage and allowed clock
    rate. Claim the idle controller and both pins. Never share them with
-   another driver, interrupt handler or concurrent task. Prepare both pads
-   for [bidirectional open drain](matrix.md) with
-   `esp32s3_gpio_output(pin, 1, 1, 0)`. Require both calls to succeed.
-2. Call `esp32s3_i2c_enable()` under exclusive clock/reset control. It
-   pulses the peripheral reset. Keep the gate open and interrupts disabled.
-3. Call `esp32s3_i2c_init(40000000, bus_hz)` with the actual XTAL frequency
-   and a requested rate of 100000 or 400000 Hz. A successful call returns 0.
-4. Call `esp32s3_i2c_route(scl, sda)` to connect the prepared open-drain pads. Check each result before proceeding. Verify both
-   lines are released and the bus is idle before the first transfer.
+   another driver, interrupt handler or concurrent task.
+2. Prepare both pads for [bidirectional open drain](matrix.md) with
+   `esp32s3_gpio_output(pin, 1, 1, 0)`. I2C0 also accepts extended pads
+   prepared with `esp32s3_gpio_claim_output(pin, 1, 1, 0)`. For GPIO47
+   and GPIO48, first confirm the voltage domain and verify that the
+   differential clock is unused. Require both calls to succeed.
+3. Enable the controller under exclusive clock/reset control. This pulses
+   the peripheral reset. Keep the gate open and interrupts disabled.
+4. Confirm the actual XTAL frequency is 40 MHz, then initialize at 100000
+   or 400000 Hz. Route the prepared pads with SCL first and SDA second.
+   Setup calls return 0 on success. Verify both lines are released and the
+   bus is idle before the first transfer.
 
 The [S3 timing equations](https://github.com/espressif/esp-idf/blob/7101770dc6db2667b3c477cc31365dd1acd6db4e/components/esp_hal_i2c/esp32s3/include/hal/i2c_ll.h#L102-L125)
 and [register encodings](https://github.com/espressif/esp-idf/blob/7101770dc6db2667b3c477cc31365dd1acd6db4e/components/esp_hal_i2c/esp32s3/include/hal/i2c_ll.h#L189-L210)
@@ -44,15 +60,15 @@ are signed 32-bit integers. Pass a poll budget
 of 1–65535 iterations. Each iteration checks raw status and may inspect
 command completion and recheck errors. The budget does not represent time.
 
-- `esp32s3_i2c_write_reg(address, reg, value, budget)` queues START,
+- A single-byte write queues START,
   address+W, register, data and STOP. It expects ACK for each byte and
   returns 0 on success.
-- `esp32s3_i2c_read_reg(address, reg, budget)` queues START, address+W,
+- A single-byte read queues START, address+W,
   register, repeated START, address+R, one byte with master NACK, then STOP.
   It returns the byte in 0–255. The direction change follows the
   [esp-hal transaction contract](https://github.com/esp-rs/esp-hal/blob/2332dba50b78db7cb5c64eeecbde4b3560f188e5/esp-hal/src/i2c/master/mod.rs#L1221-L1231).
 
-## Bursts
+## I2C1 bursts
 
 Keep exclusive control of I2C1 throughout the following sequences. Starting
 a new transaction resets both FIFOs and discards staged or unread bytes.
@@ -97,7 +113,7 @@ Confirm the counts on silicon before deployment.
 | --- | --- |
 | −1 | Invalid argument, rejected before register access |
 | −2 | Hardware timeout or polling budget exhausted |
-| −3 | Bus already busy |
+| −3 | Clock or reset readback failed during enable, or bus already busy |
 | −4 | Controller observed NACK during a checked write |
 | −5 | Arbitration-lost flag observed |
 | −6 | FIFO fault, invalid staging sequence, or unexpected byte count |
@@ -117,8 +133,11 @@ assume the FSM reset bit alone can recover it.
 
 ## Verification
 
-The [host model](../tests/hal/i2c.c) checks both timing profiles and
-every supported burst length. It covers repeated START, final NACK,
+The [I2C0 setup model](../tests/hal/i2c0.c) checks the clock gate,
+reset and pin routing, including rejected inputs. The
+[transfer model](../tests/hal/i2c.c) checks both timing profiles and
+single-byte transfers on each controller, plus every supported burst
+length on I2C1. It covers repeated START, final NACK,
 byte order, rejected arguments, incomplete writes, empty reads,
 late faults, missing STOP writeback and the polling limit. No board or
 physical bus has been tested.

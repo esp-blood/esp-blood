@@ -40,12 +40,17 @@ static void expect(unsigned i, char op, uint32_t address, uint32_t value)
 
 enum { INPUT, PUSH_PULL, OPEN_DRAIN };
 
-static void check(int pin, int mode, int pull, int initial)
+static void check(int pin, int mode, int pull, int initial, int claim)
 {
     count = 0;
     int od = mode == OPEN_DRAIN;
-    int32_t status = mode == INPUT ? esp32s3_gpio_input(pin, pull)
-                                    : esp32s3_gpio_output(pin, initial, od, pull);
+    int32_t status;
+    if (mode == INPUT) {
+        status = claim ? esp32s3_gpio_claim_input(pin, pull) : esp32s3_gpio_input(pin, pull);
+    } else {
+        status = claim ? esp32s3_gpio_claim_output(pin, initial, od, pull)
+                       : esp32s3_gpio_output(pin, initial, od, pull);
+    }
     assert(blood_last_trap_code() == 0 && status == 0);
     assert(count == (mode == INPUT ? 7 : 9));
 
@@ -83,27 +88,44 @@ int main(void)
     // Conservatively exclude straps, USB, JTAG/console, clocks and memory.
     // See esp-hal 2332dba esp-metadata/devices/esp32s3/gpio.toml.
     const int pads[] = {1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 17, 18, 21, 38};
-    for (unsigned i = 0; i < sizeof pads / sizeof *pads; ++i) {
-        for (int pull = 0; pull <= 2; ++pull) {
-            for (int filled = 0; filled <= 1; ++filled) {
-                seed = filled ? UINT32_MAX : 0;
-                check(pads[i], INPUT, pull, 0);
-                for (int level = 0; level <= 1; ++level) {
-                    check(pads[i], PUSH_PULL, pull, level);
-                    check(pads[i], OPEN_DRAIN, pull, level);
-                }
-            }
-        }
-    }
-    count = 0;
+    // ESP32-S3 TRM v1.8 Table 6.12-1 and sections 8.1 and 8.4.
+    const int extra[] = {15, 16, 39, 40, 41, 42, 45, 47, 48};
     for (int pin = -1; pin <= 49; ++pin) {
-        unsigned i = 0;
-        while (i < sizeof pads / sizeof *pads && pads[i] != pin) ++i;
-        if (i == sizeof pads / sizeof *pads) {
+        int standard = 0, extended = 0;
+        for (unsigned i = 0; i < sizeof pads / sizeof *pads; ++i) standard |= pads[i] == pin;
+        for (unsigned i = 0; i < sizeof extra / sizeof *extra; ++i) extended |= extra[i] == pin;
+        count = 0;
+        if (!standard) {
             reject(esp32s3_gpio_input(pin, 0));
             reject(esp32s3_gpio_output(pin, 1, 0, 0));
         }
+        if (!standard && !extended) {
+            reject(esp32s3_gpio_claim_input(pin, 0));
+            reject(esp32s3_gpio_claim_output(pin, 1, 0, 0));
+            continue;
+        }
+        for (int claim = extended; claim <= 1; ++claim) {
+            for (int pull = 0; pull <= 2; ++pull) {
+                for (int filled = 0; filled <= 1; ++filled) {
+                    seed = filled ? UINT32_MAX : 0;
+                    check(pin, INPUT, pull, 0, claim);
+                    for (int level = 0; level <= 1; ++level) {
+                        check(pin, PUSH_PULL, pull, level, claim);
+                        check(pin, OPEN_DRAIN, pull, level, claim);
+                    }
+                }
+            }
+        }
+        if (extended) {
+            // Configuring a pad must never expand the original routing policy.
+            count = 0;
+            reject(esp32s3_i2c_route(pin, 4));
+            reject(esp32s3_spi_route(4, 5, 6, pin));
+        }
     }
+    count = 0;
+    reject(esp32s3_gpio_claim_input(INT32_MIN, 0));
+    reject(esp32s3_gpio_claim_output(INT32_MAX, 1, 1, 0));
     reject(esp32s3_gpio_input(INT32_MIN, 0));
     reject(esp32s3_gpio_output(INT32_MAX, 1, 1, 0));
     const int32_t invalid[] = {INT32_MIN, -1, 2, 3, INT32_MAX};
@@ -111,10 +133,14 @@ int main(void)
         int32_t v = invalid[i];
         reject(esp32s3_gpio_output(38, v, 1, 0));
         reject(esp32s3_gpio_output(38, 1, v, 0));
+        reject(esp32s3_gpio_claim_output(45, v, 1, 0));
+        reject(esp32s3_gpio_claim_output(47, 1, v, 0));
         if (v != 2) {
+            reject(esp32s3_gpio_claim_input(15, v));
+            reject(esp32s3_gpio_claim_output(42, 1, 1, v));
             reject(esp32s3_gpio_input(1, v));
             reject(esp32s3_gpio_output(1, 1, 1, v));
         }
     }
-    puts("ESP32-S3 GPIO initialization passed both banks, pulls, output ordering and invalid inputs");
+    puts("ESP32-S3 GPIO passed default and opt-in masks, matrix exclusions, pulls and output ordering");
 }

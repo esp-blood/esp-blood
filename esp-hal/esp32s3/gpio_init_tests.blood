@@ -17,3 +17,12 @@ test "changing modes clears stale input and pull fields and preserves other fiel
     assert driven == 0x9c7fu32
     assert gpio_mux_config(driven, .OpenDrain, 2) == 0x9effu32
 }
+
+test "opt-in pads are disjoint from the default list" {
+    for pin in 0i32..49i32 {
+        let extra = pin == 15 || pin == 16 || pin == 39 || pin == 40 || pin == 41
+            || pin == 42 || pin == 45 || pin == 47 || pin == 48
+        assert gpio_extended_pad(pin) == extra
+        if extra { assert !gpio_can_init(pin) && allowed(pin) }
+    }
+}

@@ -22,7 +22,8 @@ pub fn dma_enable() -> i32 needs { Mmio } {
 // TRM §3.4.6 and IDF v6.0.2 soc/esp32s3/include/soc/soc.h SOC_DMA_LOW/HIGH.
 // Validate the entire interval without adding to an untrusted address.
 priv fn dma_region(address: u32, size: u32) -> bool {
-    (address & 3u32) == 0 && address >= 0x3fc88000u32 && address <= 0x3fd00000u32 - size
+    size <= 4092u32 && (address & 3u32) == 0
+        && address >= 0x3fc88000u32 && address <= 0x3fd00000u32 - size
 }
 
 priv fn dma_overlap(a: u32, end_a: u32, b: u32, end_b: u32) -> bool {
@@ -71,10 +72,9 @@ priv fn dma_fault(tx: u32, rx: u32) -> bool {
     (tx & 0xf4u32) != 0 || (rx & 0x3dcu32) != 0
 }
 
-/// Copy between caller-owned internal DRAM ranges using GDMA pair zero.
-/// Reserve trigger 9 and two consecutive CPU-owned descriptors. See docs/dma.md.
-@export("esp32s3_dma_copy")
-pub fn dma_copy(src: u32, dst: u32, size: u32, desc: u32, polls: i32) -> i32 needs { Mmio } {
+// Shared by the word-aligned memory copy and full-duplex SPI2 paths.
+// This preflight performs no writes. Callers also reserve their trigger IDs.
+priv fn dma_validate_pair(src: u32, dst: u32, size: u32, desc: u32, polls: i32) -> i32 needs { Mmio } {
     // TRM §3.4.1. Three words per descriptor, 12-bit length. The API
     // restricts both payloads and lengths to whole words without padding.
     if polls < 1 || polls > 65535 || size < 4 || size > 4092 || (size & 3u32) != 0 { return -1 }
@@ -88,7 +88,12 @@ pub fn dma_copy(src: u32, dst: u32, size: u32, desc: u32, polls: i32) -> i32 nee
     if (Mmio.load(DMA_CLOCK) & DMA_GATE) == 0 || (Mmio.load(DMA_RESET) & DMA_GATE) != 0 { return -3 }
     if !dma_idle() || Mmio.load(PAC_GDMA_IN_INT_ENA_CH0) != 0 || Mmio.load(PAC_GDMA_OUT_INT_ENA_CH0) != 0 { return -3 }
     if ((Mmio.load(desc) | Mmio.load(desc + 12u32)) & DMA_OWNER) != 0 { return -3 }
+    0
+}
 
+// Call only after dma_validate_pair. All descriptor offsets are within
+// the validated 24-byte region, including for the wrapping additions.
+priv fn dma_prepare_pair(src: u32, dst: u32, size: u32, desc: u32) needs { Mmio } {
     // TRM §§3.6.4, 3.8. Clear stale raw status through W1C, check both
     // owners, enable TX writeback and EOF on FIFO pop. Keep RX threshold 12.
     dma_reset_pair()
@@ -101,18 +106,36 @@ pub fn dma_copy(src: u32, dst: u32, size: u32, desc: u32, polls: i32) -> i32 nee
     // TRM §3.4.1. TX has a final EOF and a byte count. RX starts empty.
     // Publish each owner last via ordered word stores. No chained buffers.
     let length = size << 12u32
-    Mmio.store(desc + 4u32, src)
-    Mmio.store(desc + 8u32, 0u32)
+    Mmio.store(std.u32.wrapping_add(desc, 4u32), src)
+    Mmio.store(std.u32.wrapping_add(desc, 8u32), 0u32)
     Mmio.store(desc, 0xc0000000u32 | length | size)
-    Mmio.store(desc + 16u32, dst)
-    Mmio.store(desc + 20u32, 0u32)
-    Mmio.store(desc + 12u32, DMA_OWNER | size)
+    Mmio.store(std.u32.wrapping_add(desc, 16u32), dst)
+    Mmio.store(std.u32.wrapping_add(desc, 20u32), 0u32)
+    Mmio.store(std.u32.wrapping_add(desc, 12u32), DMA_OWNER | size)
+}
+
+// TRM §§3.4.1 and 3.5. Inspect both ownership writebacks after the links
+// park, require the exact RX length and EOF, and sample for late errors.
+priv fn dma_writeback_ok(desc: u32, size: u32) -> bool needs { Mmio } {
+    let final_tx = Mmio.load(desc)
+    let final_rx = Mmio.load(std.u32.wrapping_add(desc, 12u32))
+    (final_tx & DMA_OWNER) == 0 && (final_rx & 0xc0fff000u32) == (0x40000000u32 | (size << 12u32)) &&
+        !dma_fault(Mmio.load(PAC_GDMA_OUT_INT_RAW_CH0), Mmio.load(PAC_GDMA_IN_INT_RAW_CH0))
+}
+
+/// Copy between caller-owned internal DRAM ranges using GDMA pair zero.
+/// Reserve trigger 9 and two consecutive CPU-owned descriptors. See docs/dma.md.
+@export("esp32s3_dma_copy")
+pub fn dma_copy(src: u32, dst: u32, size: u32, desc: u32, polls: i32) -> i32 needs { Mmio } {
+    let preflight = dma_validate_pair(src, dst, size, desc, polls)
+    if preflight != 0 { return preflight }
+    dma_prepare_pair(src, dst, size, desc)
 
     // TRM §§3.6.4, 3.8. Link fields encode the low 20 address bits.
     // IDF v6.0.2 gdma_ll.h and gdma_channel.h permit unused ID 9 (RMT)
     // as the matching dummy selector. TX starts first per the S3 TRM.
     let tx = desc & 0xfffffu32
-    let rx = (desc + 12u32) & 0xfffffu32
+    let rx = std.u32.wrapping_add(desc, 12u32) & 0xfffffu32
     Mmio.store(DMA_TX_LINK, tx)
     Mmio.store(DMA_RX_LINK, rx)
     Mmio.store(PAC_GDMA_IN_CONF0_CH0, 0x10u32)
@@ -128,10 +151,7 @@ pub fn dma_copy(src: u32, dst: u32, size: u32, desc: u32, polls: i32) -> i32 nee
         let received = Mmio.load(PAC_GDMA_IN_INT_RAW_CH0)
         if dma_fault(sent, received) { return dma_abort(tx, rx, polls, -4) }
         if (sent & 8u32) != 0 && (received & 2u32) != 0 && dma_idle() {
-            let final_tx = Mmio.load(desc)
-            let final_rx = Mmio.load(desc + 12u32)
-            if (final_tx & DMA_OWNER) != 0 || (final_rx & 0xc0fff000u32) != (0x40000000u32 | length) ||
-                dma_fault(Mmio.load(PAC_GDMA_OUT_INT_RAW_CH0), Mmio.load(PAC_GDMA_IN_INT_RAW_CH0)) {
+            if !dma_writeback_ok(desc, size) {
                 return dma_abort(tx, rx, polls, -4)
             }
             dma_detach()

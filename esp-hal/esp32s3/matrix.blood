@@ -4,7 +4,9 @@ namespace esp32s3_hal
 // GPIO_FUNCn_IN_SEL_CFG: indexed by signal. Select the matrix (bit 7),
 // clear inversion (bit 6) and select the pad in bits 5..0.
 priv fn matrix_input(signal: u32, pin: i32) needs { Mmio } {
-    let addr = PAC_GPIO_FUNC0_IN_SEL_CFG + 4u32 * signal
+    // The S3 input matrix has 256 signal selectors (GPIO_FUNC0..255).
+    if signal > 255u32 { return }
+    let addr = PAC_GPIO_FUNC0_IN_SEL_CFG + (signal << 2u32)
     let fields = PAC_GPIO_SIG0_IN_SEL_MASK | PAC_GPIO_FUNC0_IN_INV_SEL_MASK | PAC_GPIO_FUNC0_IN_SEL_MASK
     Mmio.store(addr, (Mmio.load(addr) & ~fields) | PAC_GPIO_SIG0_IN_SEL_MASK | pin.to_u32())
 }
