@@ -5,7 +5,7 @@
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
-#include "esp32s3_gpio.h"
+#include "esp32s3_hal.h"
 
 // Independent address oracle from IDF v6.0.2 components/soc/esp32s3/register/soc/
 // reg_base.h and gpio_reg.h. Only these fakes are linked on hosts.

@@ -1,29 +1,9 @@
 # Native GPIO on ESP32-S3
 
-This experimental driver reads a previously configured input and updates
-one output latch. It is independent of the ESP-IDF GPIO driver. The
-compiler's runtime still uses platform services. There is no standalone
-boot path yet. No pad has been exercised on a physical board.
-
-## Build the package
-
-Use the [SDK toolchain](build.md) on Apple Silicon macOS. Run these commands
-from the SDK root with an empty output directory.
-
-```bash
-./tests/check-hal.sh host
-source "$HOME/Library/Caches/esp-blood-dev/idf/env.sh"
-./tests/check-hal.sh esp32s3
-out=$(mktemp -d)
-./tools/build-hal.sh esp32s3 "$out"
-```
-
-[build-hal.sh](../tools/build-hal.sh) packages the compiled Blood functions
-and the two Xtensa access routines into `libesp32s3_gpio.a` and emits
-`esp32s3_gpio.h`. Use the pair from one build. For an ESP-IDF fixture, the
-[link helper](../esp-idf/blood.cmake) takes the package name `esp32s3_gpio`
-and the absolute output directory. A generic Blood-only build leaves the
-two access routines unresolved.
+The [initializer](gpio-init.md) sets up eligible digital pads. The lower-level
+read and write APIs operate on an already configured pin. Both live in the
+[ESP32-S3 HAL package](hal.md). Use its build commands for either profile.
+No pad has been exercised on a physical board.
 
 ## Interface and limits
 
@@ -75,14 +55,7 @@ load or store. They contain no pin or register policy.
   four invalid-level writes each. They check final addresses, masks, exact
   access counts, trap status, and rejection before any access.
 - [Target tests](../tests/check-hal.sh) link the archive into an Xtensa
-  relocatable object. They check byte order, symbols, register literals,
-  relocations, instruction order and remaining runtime imports. The pinned
-  build still references libc, `__atomic_store_8` and `heap_caps_get_allocated_size`.
-- An independent ESP-IDF 6.0.2 link test retained references to both
-  exports in a minimal application. The map resolved them and the two
-  assembly routines from one archive. The ESP32-S3 image checksum, hash
-  and embedded ELF digest passed. The fixture made no GPIO calls. The
-  linker warned about a missing `.note.GNU-stack` in libgcc's `_ashrdi3.o`.
-  Stack permissions and runtime behavior require separate review.
-- Future device work needs a verified pin assignment, explicit ownership,
-  safe initialization, input and output loopback, and a reset test.
+  relocatable object and inspect its architecture, register literals, relocation
+  targets and load/store instructions. The [runtime checks](native-hal.md)
+  also inspect the final freestanding link. Physical loopback, reset and
+  electrical behavior still need a verified pin assignment.

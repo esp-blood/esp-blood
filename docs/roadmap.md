@@ -10,10 +10,11 @@ Compiler or BSP defects can extend them. No release date is committed.
 ## Current progress
 
 The Watcher application now runs its startup, rendering, input loop, and
-recovery logic in Blood through ESP-IDF services. The independent
-[native GPIO driver](gpio.md) covers input samples and output latches on
-preconfigured ESP32-S3 pins. Neither effort qualifies a board or completes
-the bare-metal runtime. Pin ownership and mux setup are the next GPIO steps.
+recovery logic in Blood through ESP-IDF services. The [native HAL](hal.md)
+has register-level GPIO initialization, one timer channel, single-byte
+I²C and SPI operations, and an opt-in static link without ESP-IDF.
+No device is qualified. Next steps include ownership tracking, loopback,
+bus recovery, multi-byte transfers, and a separate boot path.
 
 ## SDK milestones and integration checks
 

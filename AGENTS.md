@@ -35,9 +35,12 @@ within the owner's authorization.
   `./tests/check-sdk.sh esp32s3`. Check the actual archive and callback symbols.
   Test consumer changes against an explicit commit in the demos repository.
   Keep all board-specific builds, tests, and observations there.
-- For native GPIO changes, follow the [HAL guide](docs/gpio.md). Run
-  `./tests/check-hal.sh host` and `./tests/check-hal.sh esp32s3`. Inspect
-  the packaged archive. Never infer board pin availability from a chip mask.
+- For native peripheral changes, follow the [HAL guide](docs/hal.md). Run
+  `./tests/check-hal.sh host`, `./tests/check-hal.sh esp32s3` and
+  `./tests/check-hal.sh native`. For native runtime or compiler changes,
+  also run `./tests/check-native-hal.sh`. Check the packaged library and
+  the final link without IDF activation. Never infer board pin availability
+  from a chip mask.
 - A device write requires current authorization, board identity, revision, and
   confirmed port. Never infer identity from a serial path. Never erase by default.
   Record only sanitized observations with image and source identity.

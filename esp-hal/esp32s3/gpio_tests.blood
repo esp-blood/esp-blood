@@ -1,4 +1,4 @@
-namespace esp32s3_gpio
+namespace esp32s3_hal
 
 test "exclude holes and all memory pins before selecting a register" {
     assert !allowed(-1)

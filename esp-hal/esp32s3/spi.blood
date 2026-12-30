@@ -1,0 +1,86 @@
+namespace esp32s3_hal
+
+// ESP-IDF v6.0.2 components/soc/esp32s3/register/soc/{reg_base,spi_reg}.h.
+// GPSPI2 only. CMD.USR and CMD.UPDATE clear in hardware.
+priv const SPI2: u32 = 0x60024000u32
+priv const SPI_USR: u32 = 0x01000000u32
+priv const SPI_UPDATE: u32 = 0x00800000u32
+// DMA_INT_RAW and DMA_INT_CLR share TRANS_DONE (12), RX AFIFO full (17)
+// and TX AFIFO empty (18). These apply in master mode even with DMA off.
+priv const SPI_DONE: u32 = 0x1000u32
+priv const SPI_FAULTS: u32 = 0x60000u32
+
+priv fn spi_valid_budget(polls: i32) -> bool {
+    polls > 0 && polls <= 65535
+}
+
+priv fn spi_idle() -> bool needs { Mmio } {
+    (Mmio.load(SPI2) & (SPI_USR | SPI_UPDATE)) == 0
+}
+
+// ESP-IDF v6.0.2 esp_hal_gpspi/esp32s3/include/hal/spi_ll.h,
+// spi_ll_apply_config synchronizes the APB and SPI clock domains.
+priv fn spi_update(polls: i32) -> bool needs { Mmio } {
+    Mmio.store(SPI2, SPI_UPDATE)
+    for _ in 0..polls {
+        if spi_idle() { return true }
+    }
+    false
+}
+
+/// Configure an exclusively owned, clocked, reset SPI2 for 1 MHz mode 0.
+@export("esp32s3_spi_init")
+pub fn spi_init(polls: i32) -> i32 needs { Mmio } {
+    if !spi_valid_budget(polls) { return -1 }
+    if !spi_idle() { return -3 }
+
+    // ESP-IDF v6.0.2 spi_reg.h CLK_GATE, SLAVE, DMA_INT_ENA and DMA_CONF.
+    // Select XTAL, master mode and polling. Pulse both CPU FIFO resets.
+    Mmio.store(SPI2 + 0xe8u32, 3u32)
+    Mmio.store(SPI2 + 0xe0u32, 0u32)
+    Mmio.store(SPI2 + 0x34u32, 0u32)
+    Mmio.store(SPI2 + 0x30u32, 0x60000000u32)
+    Mmio.store(SPI2 + 0x30u32, 0u32)
+
+    // ESP-IDF v6.0.2 soc/esp32s3/include/soc/clk_tree_defs.h and
+    // spi_reg.h CTRL, CLOCK. MSB first, idle data lines high. XTAL 40 MHz,
+    // pre=1, n=40, high=20, low field equals n. Each count encodes n-1.
+    Mmio.store(SPI2 + 0x08u32, 0x003c0000u32)
+    Mmio.store(SPI2 + 0x0cu32, (39u32 << 12u32) | (19u32 << 6u32) | 39u32)
+
+    // spi_reg.h MISC, USER1/2, USER, MS_DLEN. Idle-low clock, CS0 active
+    // low, one setup and one hold cycle. Enable MISO, MOSI and DOUTDIN
+    // for eight clocks, without address, command or dummy phases.
+    Mmio.store(SPI2 + 0x20u32, 0x3eu32)
+    // Keep the reset policy that terminates a transfer on either FIFO fault.
+    Mmio.store(SPI2 + 0x14u32, (1u32 << 22u32) | (1u32 << 16u32))
+    Mmio.store(SPI2 + 0x18u32, 1u32 << 27u32)
+    Mmio.store(SPI2 + 0x10u32, 0x180000c1u32)
+    Mmio.store(SPI2 + 0x1cu32, 7u32)
+    if spi_update(polls) { 0 } else { -2 }
+}
+
+/// Exchange one byte per CS0 assertion. A timeout does not abort the bus.
+@export("esp32s3_spi_transfer")
+pub fn spi_transfer(value: i32, polls: i32) -> i32 needs { Mmio } {
+    if value < 0 || value > 255 || !spi_valid_budget(polls) { return -1 }
+    if !spi_idle() { return -3 }
+
+    // ESP-IDF v6.0.2 spi_reg.h DMA_INT_CLR, W0, CMD, DMA_INT_RAW.
+    // Acknowledge stale flags only while idle. Preserve failures for
+    // diagnosis, and do not read the receive buffer until USR is clear.
+    Mmio.store(SPI2 + 0x38u32, SPI_FAULTS | SPI_DONE)
+    Mmio.store(SPI2 + 0x98u32, value.to_u32())
+    if !spi_update(polls) { return -2 }
+    Mmio.store(SPI2, SPI_USR)
+    for _ in 0..polls {
+        // Read the latched faults after idle to include a late FIFO error.
+        let idle = spi_idle()
+        let status = Mmio.load(SPI2 + 0x3cu32)
+        if (status & SPI_FAULTS) != 0 { return -4 }
+        if idle && (status & SPI_DONE) != 0 {
+            return (Mmio.load(SPI2 + 0x98u32) & 255u32).to_i32()
+        }
+    }
+    -2
+}

@@ -25,8 +25,9 @@ The target check expects an Xtensa archive with an exported `roundtrip_echo`
 and a reference to `sdk_echo`. It stops before firmware linking and device access.
 The [demos repository](https://github.com/esp-blood/demos) owns firmware checks.
 
-For the native ESP32-S3 GPIO package, follow [the HAL instructions](gpio.md)
-to include its Xtensa register access routines.
+For ESP32-S3 peripheral drivers, use the [HAL build](hal.md#build-and-check).
+It includes the Xtensa register access functions. The optional native
+profile can link without activating ESP-IDF.
 
 ## Compile a package
 

@@ -25,10 +25,12 @@ The [ABI fixture](../tests/abi) is board independent. A host process exercises
 the C → Blood → C call. Target inspection checks machine type and symbols.
 Neither check can qualify a device. See the [build guide](build.md).
 
-The [ESP32-S3 GPIO package](gpio.md) is a second, independent path.
-Blood owns register selection and bit operations. Two Xtensa routines
-supply memory access. The package has no board policy or ESP-IDF GPIO
-driver dependency. The compiler still emits platform runtime imports.
+The [ESP32-S3 HAL](hal.md) is a second path. One Blood package owns GPIO,
+TIMG1/T1, I2C1, SPI2, clock gates and signal routing. All drivers share
+a single memory service implemented by two Xtensa assembly functions.
+The standard profile uses the Blood runtime. The [native profile](native-hal.md)
+retains only the checked scalar entry points and their live dependencies.
+A Blood-only client exercises the static link without an ESP-IDF runtime.
 
 ## Repository boundary
 
@@ -61,10 +63,10 @@ they warrant a separate repository.
 
 ## Backend choice
 
-Use one backend per image. IDF supplies a known boot path and vendor drivers
-while we measure Blood on Xtensa. The S3 GPIO prototype tests individual
-operations. For a full bare-metal runtime, start on a RISC-V chip and check
-startup, linker sections, clocks, traps, and interrupts before adding peripherals. IDF and bare-metal drivers must never own the same peripheral.
+Use one owner per peripheral. Watcher keeps ESP-IDF startup and BSP drivers.
+Its I²C expander and display are outside the scope of the native tests.
+The Xtensa HAL can link independently. Booting a board also needs reset
+and exception vectors, clocks, a linker script, and a verified memory map.
 A target record must identify chip revision constraints, core type, supported
 backend, memory layout, and board variant. Keep coprocessor images separate.
 

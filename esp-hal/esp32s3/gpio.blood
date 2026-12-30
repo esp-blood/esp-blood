@@ -1,4 +1,4 @@
-namespace esp32s3_gpio
+namespace esp32s3_hal
 
 // IDF v6.0.2 components/soc/esp32s3/register/soc/{reg_base,gpio_reg}.h
 // define GPIO_IN[1], GPIO_OUT[1]_W1TS and GPIO_OUT[1]_W1TC.

@@ -1,10 +1,27 @@
 Package {
-    name: "esp32s3_gpio"
+    name: "esp32s3_hal"
     caps: []
     ffi: Ffi {
         symbols: [
+            "esp32s3_i2c_enable",
+            "esp32s3_spi_enable",
             "esp32s3_gpio_read",
             "esp32s3_gpio_write",
+            "esp32s3_gpio_input",
+            "esp32s3_gpio_output",
+            "esp32s3_i2c_init",
+            "esp32s3_i2c_read_reg",
+            "esp32s3_i2c_write_reg",
+            "esp32s3_i2c_route",
+            "esp32s3_spi_route",
+            "esp32s3_spi_init",
+            "esp32s3_spi_transfer",
+            "esp32s3_timer_start",
+            "esp32s3_timer_capture",
+            "esp32s3_timer_low",
+            "esp32s3_timer_high",
+            "esp32s3_timer_elapsed",
+            "esp32s3_timer_stop",
             "esp_blood_load32",
             "esp_blood_store32",
         ]

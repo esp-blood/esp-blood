@@ -2,9 +2,10 @@
   <img src="docs/assets/esp-blood.png" width="88" height="88" alt="esp-blood circuit drop">
 </p>
 <h1 align="center">esp-blood</h1>
-<p align="center"><strong>Write ESP32 application logic in Blood. Link it with ESP-IDF.</strong></p>
+<p align="center"><strong>Blood for ESP32 · Native peripherals and ESP-IDF applications</strong></p>
 <p align="center">
   <a href="docs/build.md">Get started</a> ·
+  <a href="docs/hal.md">Native HAL</a> ·
   <a href="https://github.com/esp-blood/demos">Demos</a> ·
   <a href="docs/architecture.md">Architecture</a> ·
   <a href="docs/roadmap.md">Roadmap</a> ·
@@ -62,27 +63,40 @@ The [CMake helper](esp-idf/blood.cmake) links both to your IDF component.
 See [the complete integration](docs/build.md#link-an-idf-component) for the
 required callback and directory layout.
 
-## Native ESP32-S3 GPIO
+## Native ESP32-S3 HAL
 
-The [native GPIO driver](docs/gpio.md) reads configured inputs and sets or
-clears output latches. Blood chooses the register and mask. Two Xtensa
-assembly routines access memory. The host test uses simulated registers.
-The target check links the packaged driver without the ESP-IDF GPIO driver.
-Pin setup, board qualification, and bare-metal startup remain open.
+The [HAL](docs/hal.md) implements 19 entry points in Blood. Two small
+Xtensa assembly functions perform the actual register loads and stores.
+
+| Peripheral | Current scope |
+| --- | --- |
+| [GPIO](docs/gpio-init.md) | Digital inputs, pulls, push-pull and open-drain outputs on 17 candidate pads |
+| [Timer](docs/timer.md) | TIMG1/T1, 54-bit capture and elapsed ticks across a low-word wrap |
+| [I²C](docs/i2c.md) | I2C1 single-byte register transfers at 100 or 400 kHz |
+| [SPI](docs/spi.md) | SPI2 mode 0, 1 MHz, full-duplex, one byte per CS0 assertion |
+
+With the [toolchains on PATH](docs/hal.md#build-and-check), run the host
+tests, check both link profiles, then build a native archive.
 
 ```bash
 ./tests/check-hal.sh host
-source "$HOME/Library/Caches/esp-blood-dev/idf/env.sh"
 ./tests/check-hal.sh esp32s3
+./tests/check-hal.sh native
 out=$(mktemp -d)
-./tools/build-hal.sh esp32s3 "$out"
+./tools/build-hal.sh esp32s3 "$out" --native
 ```
+
+The [Blood-only client](tests/hal/client/probe.blood) links through the HAL
+to the GPIO register read with no IDF or libc symbols. The
+[native profile](docs/native-hal.md) applies to allocation-free calls.
+Board startup, pin ownership and hardware qualification remain separate.
+Firmware for the Watcher demo still uses ESP-IDF.
 
 ## Find the right repository
 
 | Repository | What belongs there |
 | --- | --- |
-| [esp-blood](https://github.com/esp-blood/esp-blood) | Compiler setup, native GPIO, static libraries, CMake integration, and ABI tests |
+| [esp-blood](https://github.com/esp-blood/esp-blood) | Compiler setup, native HAL, static libraries, CMake integration, and ABI tests |
 | [demos](https://github.com/esp-blood/demos) | Applications, board inputs, firmware checks, and physical test records |
 
 Start with the [SenseCAP Watcher demo](https://github.com/esp-blood/demos/tree/main/examples/watcher)
