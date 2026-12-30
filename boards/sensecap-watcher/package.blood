@@ -55,6 +55,7 @@ Package {
             "watcher_panel_rect",
             "esp32s3_qspi_repeat16",
             "watcher_speaker_play",
+            "watcher_speaker_sequence",
             "esp32s3_dma_enable",
             "esp32s3_i2s_init",
             "esp32s3_i2s_route",

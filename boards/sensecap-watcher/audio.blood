@@ -79,14 +79,21 @@ priv fn speaker_setup(polls: i32) -> i32 needs { BoardHal, TouchBus } {
 
 // One exclusive I2C0 lease spans the latch snapshot through final readback.
 // A write can reach the expander even if the controller reports a failure.
-priv fn speaker_send(latch: i32, src: u32, size: u32, desc: u32, polls: i32) -> i32 needs { BoardHal, SpeakerBus, TouchBus } {
+priv fn speaker_send(latch: i32, src: u32, size: u32, count: i32, desc: u32, polls: i32) -> i32 needs { BoardHal, SpeakerBus, TouchBus } {
     let enable = speaker_set(EXPANDER, 3, latch | PA_ENABLE, polls)
     if enable != 0 { return enable }
     let settled = speaker_wait(10000u32, polls)
     if settled != 0 { return settled }
     let unmute = speaker_set(ES8311, 0x31, 0, polls)
     if unmute != 0 { return unmute }
-    SpeakerBus.write(src, size, desc, polls)
+    // Reuse the descriptor only after TX_DONE and GDMA ownership return.
+    // The caller has checked the complete range. Each part is at most 4092 bytes.
+    for index in 0i32..count {
+        let offset = (index.to_u32() & 7u32) * (size & 4095u32)
+        let sent = SpeakerBus.write(std.u32.wrapping_add(src, offset), size, desc, polls)
+        if sent != 0 { return sent }
+    }
+    0
 }
 
 // ES8311 rev 10.0 section 8 and esp-adf 2dce88aa es8311_suspend.
@@ -105,10 +112,23 @@ priv fn speaker_stop(polls: i32) -> i32 needs { BoardHal } {
 /// ESP32-S3 TRM section 3.4.6 and docs/watcher-audio.md for ownership.
 @export("watcher_speaker_play")
 pub fn speaker_play(src: u32, size: u32, desc: u32, polls: i32) -> i32 needs { BoardHal, SpeakerBus, TouchBus } {
+    play_blocks(src, size, 1, desc, polls)
+}
+
+/// Play one to eight contiguous 4080-byte stereo blocks. This bounded
+/// operation permits a short clock lead-in without power cycling the DAC.
+@export("watcher_speaker_sequence")
+pub fn speaker_sequence(src: u32, count: i32, desc: u32, polls: i32) -> i32 needs { BoardHal, SpeakerBus, TouchBus } {
+    play_blocks(src, 4080u32, count, desc, polls)
+}
+
+priv fn play_blocks(src: u32, size: u32, count: i32, desc: u32, polls: i32) -> i32 needs { BoardHal, SpeakerBus, TouchBus } {
+    if count < 1 || count > 8 { return -1 }
     if polls < 1 || polls > 65535 || size < 4 || size > 4092 || ((src | size | desc) & 3u32) != 0 { return -1 }
-    if src < 0x3fc88000u32 || src > 0x3fd00000u32 - size ||
+    let span = size * (count.to_u32() & 15u32)
+    if src < 0x3fc88000u32 || src > 0x3fd00000u32 - span ||
         desc < 0x3fc88000u32 || desc > 0x3fcffff4u32 { return -1 }
-    if src < desc + 12u32 && desc < src + size { return -1 }
+    if src < desc + 12u32 && desc < src + span { return -1 }
 
     // TI PCA9535 SCPS129K tables 8-5 and 8-7. Preload LOW before output.
     let output = BoardHal.read_reg(EXPANDER, 3, polls)
@@ -131,7 +151,7 @@ pub fn speaker_play(src: u32, size: u32, desc: u32, polls: i32) -> i32 needs { B
         if speaker_stop(polls) == 0 { let _ = BoardHal.claim_output(10, 0, 0, 0) }
         return setup
     }
-    let result = speaker_send(latch, src, size, desc, polls)
+    let result = speaker_send(latch, src, size, count, desc, polls)
     let mute = speaker_set(ES8311, 0x31, 0x60, polls)
     let disabled = speaker_set(EXPANDER, 3, latch, polls)
     if disabled != 0 {

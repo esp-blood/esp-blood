@@ -14,7 +14,7 @@ enum { SRC = 0x3fcb0000, LENGTH = 4080, DESC = SRC + 4096 };
 static struct {
     uint8_t reg[256], latch, dir;
     int count, fault, drop, dma, clock, route, pins, tx, enabled, stuck, released;
-    int tx_error, lost_shutdown;
+    int tx_error, lost_shutdown, blocks, fail_at;
     uint32_t time, start;
 } audio;
 
@@ -110,17 +110,20 @@ int32_t esp32s3_i2s_route(int32_t mclk, int32_t bclk, int32_t ws, int32_t dout)
 
 int32_t esp32s3_i2s_write(uint32_t src, uint32_t size, uint32_t desc, int32_t polls)
 {
-    assert(src == SRC && size == LENGTH && desc == DESC && polls == POLLS);
+    assert(src == SRC + (uint32_t)audio.tx * LENGTH && size == LENGTH && polls == POLLS);
+    assert(desc == (audio.blocks > 1 ? SRC + 32768 : DESC));
     assert(audio.enabled && audio.latch & PA && audio.time - audio.start >= 10000);
     assert(!audio.reg[0x31] && audio.reg[0x32] == 0x8f);
     assert(audio.reg[0] == 0x80 && audio.reg[4] == 0x20 && audio.reg[7] & 0x10);
-    assert(!audio.tx++);
+    assert(++audio.tx <= audio.blocks);
+    if (audio.tx == audio.fail_at) return -2;
     return reply(audio.tx_error);
 }
 
 static void prepare(int failure)
 {
     memset(&audio, 0, sizeof audio);
+    audio.blocks = 1;
     audio.time = UINT32_MAX - 2000;
     audio.latch = 0x96;
     audio.dir = 0xfd;
@@ -179,5 +182,21 @@ void audio_tests(void)
     prepare(0);
     audio.stuck = 1;
     assert(play() == -2 && !audio.enabled);
+    prepare(0);
+    assert(watcher_speaker_sequence(SRC, 0, DESC, POLLS) == -1);
+    assert(watcher_speaker_sequence(SRC, 9, DESC, POLLS) == -1);
+    assert(watcher_speaker_sequence(SRC, 2, DESC, POLLS) == -1);
+    assert(watcher_speaker_sequence(0x3fcff000, 2, DESC, POLLS) == -1);
+    assert(!audio.count);
+    for (int failure = 0; failure <= 8; ++failure) {
+        prepare(0);
+        audio.blocks = 8;
+        audio.fail_at = failure;
+        int value = watcher_speaker_sequence(SRC, 8, SRC + 32768, POLLS);
+        assert(value == (failure ? -2 : 0));
+        assert(audio.tx == (failure ? failure : 8));
+        assert(audio.enabled == 1 && audio.released && !(audio.latch & PA));
+        assert(audio.reg[0x31] == 0x60);
+    }
     puts("Watcher speaker identity, interlocks, DMA, mute and fault shutdown passed");
 }

@@ -1,7 +1,7 @@
 # SenseCAP Watcher speaker playback
 
 The [Blood speaker driver](../boards/sensecap-watcher/audio.blood) sends
-one short PCM buffer to the ES8311. The application owns the samples.
+one short PCM buffer or a bounded block sequence to the ES8311. The application owns the samples.
 This profile leaves no stream running and does not sample a microphone.
 
 ## Call contract
@@ -22,6 +22,15 @@ samples, left then right, at 16 kHz. The DAC takes the left sample.
 Start and end with silence. Use a gradual envelope at low amplitude.
 The driver fixes digital attenuation at 24 dB. Speaker level also depends
 on the amplifier and the board.
+
+For a longer cue use `watcher_speaker_sequence(src, count, desc, polls)`.
+Supply 1–8 contiguous 4,080-byte blocks. At the configured rate each
+holds 1,020 stereo frames, or 63.75 ms. The driver checks the whole
+region against the descriptor and internal DRAM limits. It starts the
+codec once and stops on the first transfer error. A descriptor is reused
+only after the previous transfer succeeds. Leave room for brief clock
+gaps between blocks. Playback blocks the caller. Keep intervals short
+where the same loop polls other peripherals.
 
 Use a signed 32-bit poll budget of 1–65535 per wait. Allow time for
 the transfer and three settling intervals. The requested margins are
@@ -65,4 +74,4 @@ Resetting CPU0 alone need not reset the expander.
 - `python3 tests/check-packages.py host` runs the
   [speaker interlock checks](../tests/boards/sensecap-watcher/audio.c).
   They simulate timer wrap, frozen time, mismatched identity, dropped
-  writes, transfer faults and shutdown failures.
+  writes, faults at each of eight transfers and shutdown failures.
