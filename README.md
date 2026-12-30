@@ -1,78 +1,85 @@
 <h1 align="center">esp-blood</h1>
-<p align="center"><strong>Write ESP32 firmware in Blood.</strong></p>
+<p align="center"><strong>Write ESP32-S3 firmware in Blood</strong></p>
 <p align="center">
-  <a href="https://github.com/esp-blood/esp-hal#boot-a-console-program-in-qemu">Quick start</a> ·
+  <a href="#run-your-first-program">Quick start</a> ·
   <a href="versions.lock">Compatible revisions</a> ·
   <a href="RELEASE_NOTES.md">Release notes</a> ·
   <a href="README.zh_CN.md">简体中文</a>
 </p>
 
-Build a standalone program for the ESP32-S3 in [Blood](https://github.com/anomalyco/blood),
-or call Blood functions from an existing ESP-IDF project. This index connects
-the six repositories that implement and test those paths.
+Build a bare-metal [Blood](https://github.com/anomalyco/blood) program that
+boots from the ESP32-S3 ROM, or link a Blood library into an existing
+ESP-IDF component. This repository lists the six projects and pins the
+commits that work together.
 
-> **v0.1.0-alpha · Private source preview**
->
-> First target **ESP32-S3 · Xtensa CPU0**. The native toolchain runs on
-> Apple Silicon macOS. APIs and image formats may change.
+> **v0.1.0-alpha · Source only**
+> The standalone runtime uses one Xtensa core (CPU0). The toolchain setup
+> runs on a Mac with Apple silicon. APIs and image formats may change.
 
 ## Run your first program
 
-Start with Git, Bash and the Blood 0.0.27 host compiler. Clone the SDK
-and select the revision of [esp-tools](https://github.com/esp-blood/esp-tools)
-recorded in `esp-hal/tools.rev`. Add its `bin` directory to `PATH` and
-run the SDK checks from the SDK root.
+The [console example](https://github.com/esp-blood/esp-hal/blob/v0.1.0-alpha/tests/rt/hello/main.blood)
+runs in QEMU without a board or ESP-IDF. You only need the SDK and the
+command-line tools. Start in an empty directory with Git, Bash, Xcode
+Command Line Tools and Homebrew.
 
 ```bash
-git clone https://github.com/esp-blood/esp-hal.git
-git clone https://github.com/esp-blood/esp-tools.git
-git -C esp-tools checkout --detach "$(cat esp-hal/tools.rev)"
-export PATH="$PWD/esp-tools/bin:$PATH"
+set -eo pipefail
+git clone --branch v0.1.0-alpha https://github.com/esp-blood/esp-hal.git
+git clone --branch v0.1.0-alpha https://github.com/esp-blood/esp-tools.git
 cd esp-hal
-esp run tools/ci/check
+test "$(git -C ../esp-tools rev-parse HEAD)" = "$(cat tools.rev)"
 ```
 
-This checks the register snapshot and foreign function declarations.
-Then follow the [QEMU guide](https://github.com/esp-blood/esp-hal#boot-a-console-program-in-qemu)
-to boot the [console example](https://github.com/esp-blood/esp-hal/tree/main/tests/rt/hello).
-Look for `ESP-BLOOD S3 OK` on UART0. You can do this without ESP-IDF
-or a physical device.
+From `esp-hal`, follow the [SDK setup and QEMU guide](https://github.com/esp-blood/esp-hal/blob/v0.1.0-alpha/README.md#boot-a-console-program-in-qemu).
+The first install downloads the host compiler and Espressif tools and
+builds the Xtensa compiler. Allow several GB of free space.
+
+A successful boot prints `ESP-BLOOD S3 OK` on virtual UART0. The test also
+checks that CPU0 stops at `__returned`. **Keep this image in QEMU.**
+Writing it at offset zero on a device would overwrite the bootloader.
 
 ## Choose a repository
 
-| I want to… | Repository | What lives there |
+| Goal | Repository | What you'll find |
 | --- | --- | --- |
-| Build, verify or run a firmware image | [esp-tools](https://github.com/esp-blood/esp-tools) | Blood command-line tools, image packaging and QEMU checks |
-| Boot from ROM or drive a peripheral | [esp-hal](https://github.com/esp-blood/esp-hal) | HAL, startup, allocation, scheduling, console and backtraces |
-| Check register addresses and masks | [esp-pacs](https://github.com/esp-blood/esp-pacs) | Register maps, generator and upstream comparisons |
-| Add Blood to an ESP-IDF project | [esp-idf](https://github.com/esp-blood/esp-idf) | Optional CMake adapter for a static archive and its header |
-| Reuse drivers for a specific device | [esp-bsp](https://github.com/esp-blood/esp-bsp) | Hardware configuration, drivers and image profiles |
-| Build a complete application | [demos](https://github.com/esp-blood/demos) | Examples, integration tests and hardware observations |
+| Build and run a firmware image | [esp-tools](https://github.com/esp-blood/esp-tools) | The `esp` command for builds, image verification and QEMU |
+| Write bare-metal code | [esp-hal](https://github.com/esp-blood/esp-hal) | ROM startup, peripheral APIs, memory allocation, tasks and backtraces |
+| Check register addresses and masks | [esp-pacs](https://github.com/esp-blood/esp-pacs) | ESP32-S3 register maps, a generator and upstream comparisons |
+| Use Blood with ESP-IDF | [esp-idf](https://github.com/esp-blood/esp-idf) | A CMake adapter for a Blood static library and its header |
+| Reuse SenseCAP Watcher drivers | [esp-bsp](https://github.com/esp-blood/esp-bsp) | Display, touch, audio, power and board-specific image settings |
+| Explore a complete application | [demos](https://github.com/esp-blood/demos) | The Watcher demo, RAM diagnostics and hardware test records |
+
+See the SDK [architecture](https://github.com/esp-blood/esp-hal/blob/v0.1.0-alpha/docs/architecture.md),
+[API coverage](https://github.com/esp-blood/esp-hal/blob/v0.1.0-alpha/docs/parity.md)
+and [roadmap](https://github.com/esp-blood/esp-hal/blob/v0.1.0-alpha/docs/roadmap.md)
+for the current scope and planned work.
 
 ## Reproduce a compatible set
 
-Clone the six repositories alongside this index. The [lock file](versions.lock)
-records full Git commits. From the index root, use the pinned `esp-tools`
-to check the guides and lock format, then verify the dependencies offline.
+[versions.lock](versions.lock) records a full Git commit for each component.
+To check the whole release, continue from `esp-hal` in the same shell after
+the QEMU guide. Clone this index and the four remaining projects alongside
+the SDK and tools.
 
 ```bash
+cd ..
+for repo in esp-blood esp-pacs esp-idf esp-bsp demos; do
+  git clone --branch v0.1.0-alpha "https://github.com/esp-blood/$repo.git"
+done
+cd esp-blood
 esp run .github/check
 esp run .github/check --workspace ..
 ```
 
-The first command checks both guides and the lock format. It requires
-no sibling checkouts once `esp` is installed. The second reads committed
-Git objects, leaving working trees untouched. It checks every revision,
-the consumer pins (including `esp-hal/tools.rev`) and the SHA-256 digest
-of the register snapshot. Review the
-[architecture](https://github.com/esp-blood/esp-hal/blob/main/docs/architecture.md),
-[coverage](https://github.com/esp-blood/esp-hal/blob/main/docs/parity.md)
-and [roadmap](https://github.com/esp-blood/esp-hal/blob/main/docs/roadmap.md)
-before choosing a target.
+Both checks run offline with Bash and host Blood 0.0.27. The first checks
+the two READMEs and lock format. The second reads committed Git objects
+to verify all six revisions, their dependency pins and the SHA-256 digest
+of the register snapshot. It leaves the working trees untouched.
 
 ## Project
 
-Independent of Espressif and [esp-rs](https://github.com/esp-rs).
-The proposed source license is `MIT OR Apache-2.0`. The [private terms](LICENSE.md)
-remain in force. See [credits](THIRD_PARTY.md), [contributing](CONTRIBUTING.md)
+esp-blood is independent of Espressif and [esp-rs](https://github.com/esp-rs).
+Original source is available under [MIT OR Apache-2.0](LICENSE.md).
+See [third-party notices](THIRD_PARTY.md), [contributing](CONTRIBUTING.md)
 and [security](SECURITY.md).

@@ -1,57 +1,50 @@
 # esp-blood v0.1.0-alpha
 
-**Private release draft · Source only · ESP32-S3**
+**Source only · ESP32-S3**
 
-This first preview targets developers who want to run Blood on one
-Xtensa CPU, inspect peripheral access or add a Blood library to ESP-IDF.
-Start with the [QEMU console example](https://github.com/esp-blood/esp-hal#boot-a-console-program-in-qemu).
-No hardware is needed for that path.
+This first release lets you boot a bare-metal Blood program on ESP32-S3
+CPU0 or call Blood functions from an ESP-IDF component. Start with the
+[QEMU console example](https://github.com/esp-blood/esp-blood/blob/v0.1.0-alpha/README.md#run-your-first-program).
+It needs only the SDK and command-line tools, with no physical board.
 
-## What is included
+## Components
 
-| Component | Scope | Release notes |
-| --- | --- | --- |
-| esp-tools | Blood commands for builds, image packaging, verification and QEMU | [Host tools](https://github.com/esp-blood/esp-tools/blob/main/RELEASE_NOTES.md) |
-| esp-hal | 76 native peripheral functions, ROM startup, UART formatting, arena allocator, cooperative tasks and offline fault decoding | [Native SDK](https://github.com/esp-blood/esp-hal/blob/main/RELEASE_NOTES.md) |
-| esp-pacs | 435 selected register constants across 18 blocks, with reproducible generation | [Register data](https://github.com/esp-blood/esp-pacs/blob/main/RELEASE_NOTES.md) |
-| esp-idf | Optional CMake integration for ESP-IDF 6.0.2 | [Component adapter](https://github.com/esp-blood/esp-idf/blob/main/RELEASE_NOTES.md) |
-| esp-bsp | Device drivers and physical image profiles | [Hardware support](https://github.com/esp-blood/esp-bsp/blob/main/RELEASE_NOTES.md) |
-| demos | Standalone application, RAM diagnostics and optional comparison builds | [Applications](https://github.com/esp-blood/demos/blob/main/RELEASE_NOTES.md) |
+| Release notes | What's included |
+| --- | --- |
+| [esp-hal](https://github.com/esp-blood/esp-hal/blob/v0.1.0-alpha/RELEASE_NOTES.md) | ROM startup, 76 peripheral functions, UART formatting, an arena allocator, cooperative tasks and offline backtraces |
+| [esp-tools](https://github.com/esp-blood/esp-tools/blob/v0.1.0-alpha/RELEASE_NOTES.md) | The `esp` command for builds, image packaging, verification and QEMU |
+| [esp-pacs](https://github.com/esp-blood/esp-pacs/blob/v0.1.0-alpha/RELEASE_NOTES.md) | A generator for 435 selected register constants across 18 blocks |
+| [esp-idf](https://github.com/esp-blood/esp-idf/blob/v0.1.0-alpha/RELEASE_NOTES.md) | Optional CMake integration for ESP-IDF 6.0.2 |
+| [esp-bsp](https://github.com/esp-blood/esp-bsp/blob/v0.1.0-alpha/RELEASE_NOTES.md) | Drivers and image settings for the standard SenseCAP Watcher |
+| [demos](https://github.com/esp-blood/demos/blob/v0.1.0-alpha/RELEASE_NOTES.md) | A Watcher application, RAM diagnostics and optional ESP-IDF comparison builds |
 
-## Migrating a private checkout
+## Reproduce this release
 
-The SDK moved to [esp-hal](https://github.com/esp-blood/esp-hal).
-Point `ESP_BLOOD_ROOT` there. Place other checkouts beside it, or set
-`ESP_BLOOD_BSP_ROOT` for the device package and `ESP_BLOOD_IDF_ROOT` for
-the CMake adapter. The native SDK includes a locked register snapshot.
-It needs neither a generator checkout nor an ESP-IDF installation.
+Use the `v0.1.0-alpha` tags together. [versions.lock](https://github.com/esp-blood/esp-blood/blob/v0.1.0-alpha/versions.lock)
+records the exact commits. The [offline workspace check](https://github.com/esp-blood/esp-blood/blob/v0.1.0-alpha/README.md#reproduce-a-compatible-set)
+compares the dependency pins and register snapshot digest with those commits.
 
-Use [versions.lock](versions.lock) to select all six revisions, including
-the new [esp-tools](https://github.com/esp-blood/esp-tools) checkout.
-Install its `esp` command on `PATH`. The SDK records the matching tools
-commit in `tools.rev`. From the index root, run `esp run .github/check`
-for the guides and lock format. Add `--workspace ..` to check the
-committed dependency pins and register snapshot [offline](README.md#reproduce-a-compatible-set).
-When changing the combination, rerun consumer tests and rebuild from
-source. Recheck hardware evidence against the actual image.
+For an existing workspace, point `ESP_BLOOD_ROOT` at `esp-hal` and use
+the `esp-tools` revision in `esp-hal/tools.rev`. The SDK includes its register
+snapshot. Place other repositories beside the SDK, or set
+`ESP_BLOOD_BSP_ROOT` for the board package and `ESP_BLOOD_IDF_ROOT` for
+the CMake adapter. Rebuild and retest after changing revisions.
 
-## Validation and limitations
+## Requirements and limits
 
-- Native builds target Apple Silicon macOS with Blood 0.0.27
-  for the host and the pinned experimental 0.0.25 toolchain for Xtensa.
-- Register checks compare against pinned Espressif inputs and esp-rs
-  base addresses. Host simulations and QEMU cannot establish physical
-  timing or reliability. Read the application-specific evidence separately.
-- The scheduler is cooperative on CPU0. Interrupt dispatch, multicore
-  execution, Wi-Fi, Bluetooth and additional processors remain outside
-  this preview. Expect API changes.
-- The emulator fixture starts at virtual flash offset zero. Keep it off
-  devices. No binary, vendor table, SDK toolchain or recovery image
-  is distributed with these sources.
+- The standalone installer runs on macOS with Apple silicon. Blood 0.0.27
+  runs the host tools. A pinned Blood 0.0.25 fork compiles Xtensa code.
+- The runtime uses a cooperative scheduler on CPU0. Interrupt dispatch,
+  multicore execution, Wi-Fi and Bluetooth are outside this release.
+  APIs and image formats may change.
+- Keep the QEMU image off devices. It starts at virtual flash offset zero.
+  Emulation cannot establish physical timing or reliability. The
+  [Watcher observations](https://github.com/esp-blood/demos/blob/v0.1.0-alpha/docs/watcher-validation.md)
+  cover one standard unit of unknown PCB revision.
+- This release includes no firmware binaries, vendor panel table,
+  toolchain archives or recovery image.
 
-## Status and credits
+## License
 
-The [current terms](LICENSE.md) apply. Original contributions are proposed
-for `MIT OR Apache-2.0`, subject to owner and rights review. Keep the
-[attribution file](THIRD_PARTY.md) and each component's notices with its
-source. This draft does not authorize publication.
+Original source is available under [MIT OR Apache-2.0](https://github.com/esp-blood/esp-blood/blob/v0.1.0-alpha/LICENSE.md).
+See [third-party notices](https://github.com/esp-blood/esp-blood/blob/v0.1.0-alpha/THIRD_PARTY.md) for separate terms.

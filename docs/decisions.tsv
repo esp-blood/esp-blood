@@ -1,3 +1,4 @@
 ts	phase	decision	why	evidence	result
 2026-12-30T13:53:49Z	scope	Maintain the ecosystem index and compatible revisions	Allow independent review and versioning	AGENTS.md	Use a separate repository and verification procedure
 2026-12-30T15:07:31Z	validation	Run the index checker as a standalone Blood package and pin esp-tools	Verify the SDK tools revision alongside the other consumer pins without fetching	.github/check/check_tests.blood	Four host tests passed on Blood 0.0.27 and an offline fixture rejected a mismatched tools.rev
+2026-12-30T15:35:30Z	release	Prepare the source-only v0.1.0-alpha prerelease	Publish an experimental ESP32-S3 release with explicit scope and attribution	LICENSE.md and THIRD_PARTY.md	Original source under MIT OR Apache-2.0 with separate third-party terms
