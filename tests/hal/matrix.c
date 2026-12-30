@@ -50,6 +50,8 @@ int main(void)
     const int32_t excluded[] = {INT32_MIN, -1, 0, 3, 19, 22, 26, 37, 46, 49, INT32_MAX};
     for (unsigned i = 0; i < sizeof(excluded) / sizeof(*excluded); ++i) {
         int32_t bad = excluded[i];
+        check(esp32s3_i2c_route_claimed(bad, 4));
+        check(esp32s3_i2c_route_claimed(4, bad));
         check(esp32s3_i2c_route(bad, 4));
         check(esp32s3_i2c_route(4, bad));
         check(esp32s3_spi_route(bad, 2, 4, 5));
@@ -58,6 +60,8 @@ int main(void)
         check(esp32s3_spi_route(1, 2, 4, bad));
     }
     check(esp32s3_i2c_route(4, 4));
+    check(esp32s3_i2c_route(38, 39));
+    check(esp32s3_i2c_route_claimed(39, 39));
     check(esp32s3_spi_route(1, 1, 4, 5));
     check(esp32s3_spi_route(1, 2, 1, 5));
     check(esp32s3_spi_route(1, 2, 4, 1));
@@ -74,6 +78,17 @@ int main(void)
     trace = i2c;
     steps = sizeof(i2c) / sizeof(*i2c);
     check(esp32s3_i2c_route(4, 38));
+
+    // Watcher 8e37f7cc, sensecap-watcher.h BSP_TOUCH_I2C_SCL/SDA.
+    static const struct route touch[] = {
+        {0x600042c0, 0xa5a5ffa6}, // SCL input 91 from pad 38
+        {0x600042c4, 0xa5a5ffa7}, // SDA input 92 from pad 39
+        {0x600045ec, 0xa5a5f05b}, // SCL output 91
+        {0x600045f0, 0xa5a5f05c}, // SDA output 92
+    };
+    trace = touch;
+    steps = sizeof(touch) / sizeof(*touch);
+    check(esp32s3_i2c_route_claimed(38, 39));
 
     static const struct route spi[] = {
         {0x600042ec, 0xa5a5ff95}, // FSPIQ input 102 from pad 21

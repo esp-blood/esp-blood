@@ -37,8 +37,8 @@ lib=libesp32s3_hal.a
 exports=(
     gpio_input gpio_output gpio_read gpio_write
     timer_start timer_capture timer_low timer_high timer_elapsed timer_stop
-    i2c_enable i2c_route i2c_init i2c_read_reg i2c_write_reg
-    i2c_read_burst i2c_read_byte i2c_write_begin i2c_write_push i2c_write_commit
+    i2c_enable i2c_route i2c_route_claimed i2c_init i2c_read_reg i2c_write_reg
+    i2c_read_raw i2c_read_burst i2c_read_byte i2c_write_begin i2c_write_push i2c_write_commit
     spi_enable spi_route spi_init spi_transfer
     spi_prepare spi_stage spi_exchange spi_result
     uart_init uart_write uart_flush uart_read

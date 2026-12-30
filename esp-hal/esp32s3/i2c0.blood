@@ -7,7 +7,7 @@ pub fn i2c0_enable() -> i32 needs { Mmio } {
     gates_enable(PAC_SYSTEM_I2C_EXT0_CLK_EN_MASK)
 }
 
-priv fn i2c0_pad(pin: i32) -> bool {
+priv fn i2c_claimed_pad(pin: i32) -> bool {
     gpio_can_init(pin) || gpio_extended_pad(pin)
 }
 
@@ -16,7 +16,7 @@ priv fn i2c0_pad(pin: i32) -> bool {
 // for released open-drain operation before handing control to the bus.
 @export("esp32s3_i2c0_route")
 pub fn i2c0_route(scl: i32, sda: i32) -> i32 needs { Mmio } {
-    if scl == sda || !i2c0_pad(scl) || !i2c0_pad(sda) { return -1 }
+    if scl == sda || !i2c_claimed_pad(scl) || !i2c_claimed_pad(sda) { return -1 }
     matrix_input(89u32, scl)
     matrix_input(90u32, sda)
     matrix_output(scl, 89u32)

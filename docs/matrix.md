@@ -7,9 +7,10 @@ connections in [esp-hal](https://github.com/esp-rs/esp-hal/blob/2332dba50b78db7c
 | Export | Connections |
 | --- | --- |
 | `esp32s3_i2c_route(scl, sda)` | Bidirectional SCL and SDA on I2C1 |
+| `esp32s3_i2c_route_claimed(scl, sda)` | I2C1 with the additional opt-in GPIO set enabled after explicit pin claim |
 | `esp32s3_spi_route(sclk, mosi, miso, cs)` | SPI2 master SCLK, MOSI and hardware CS0 outputs, MISO input |
 
-Both return 0 after the writes or −1 before any register access if a pin
+All return 0 after the writes or −1 before any register access if a pin
 is duplicated or outside the [GPIO initialization](gpio-init.md) allowlist.
 Arguments and results are signed 32-bit integers. The caller must exclusively
 own all selected pins, peripheral signals and the idle controller. Check the
@@ -26,7 +27,10 @@ and the pins on GPIO control through reset and peripheral setup.
   lines with `esp32s3_gpio_output(pin, 1, 1, 0)` for released open-drain
   outputs with input enabled. Enable and initialize I2C1, then call
   `esp32s3_i2c_route` before starting transfers. Both inputs connect before
-  the peripheral takes over the outputs.
+  the peripheral takes over the outputs. For an extended pad such as
+  GPIO39, release pad JTAG first, call `esp32s3_gpio_claim_output` for
+  both open-drain lines, then use `esp32s3_i2c_route_claimed`. It checks
+  pin eligibility only. Ownership stays with the caller.
 - **SPI2**. Keep the active-low CS0 line high with an external pull-up
   through startup. First prepare CS as a high push-pull output. Prepare
   SCLK low for mode 0, MOSI high and MISO as an input. Enable and initialize

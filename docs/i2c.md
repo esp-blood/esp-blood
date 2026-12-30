@@ -76,6 +76,15 @@ Stop at the first error. The caller tracks how many bytes remain.
 
 ### Read
 
+For an independent read without a register or a repeated START, call
+`esp32s3_i2c_read_raw(address, count, budget)` and use the same FIFO drain
+as below. The address byte carries the read bit. Only the last data byte
+gets a NACK. The [Watcher touch controller](watcher.md#capacitive-touch)
+requires a STOP and a delay between command transmission and this read.
+Use the [explicit pad route](matrix.md) for I2C1 on GPIO38/39.
+
+For a register read, follow these steps.
+
 1. Call `esp32s3_i2c_read_burst(address, reg, count, budget)` with a count
    of 1–32. It returns 0 after STOP and an exact receive count. The
    controller uses a repeated START, ACKs the first `count - 1` bytes
@@ -139,5 +148,6 @@ reset and pin routing, including rejected inputs. The
 single-byte transfers on each controller, plus every supported burst
 length on I2C1. It covers repeated START, final NACK,
 byte order, rejected arguments, incomplete writes, empty reads,
-late faults, missing STOP writeback and the polling limit. No board or
-physical bus has been tested.
+late faults, missing STOP writeback and the polling limit. The same
+model checks independent reads at all 32 lengths. See the [Watcher record](https://github.com/esp-blood/demos/blob/main/docs/native.md)
+for functional tests. Physical timing measurements remain open.

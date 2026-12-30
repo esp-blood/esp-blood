@@ -28,6 +28,17 @@ priv fn matrix_output(pin: i32, signal: u32) needs { Mmio } {
 @export("esp32s3_i2c_route")
 pub fn i2c_route(scl: i32, sda: i32) -> i32 needs { Mmio } {
     if scl == sda || !gpio_can_init(scl) || !gpio_can_init(sda) { return -1 }
+    i2c_connect(scl, sda)
+}
+
+/// Use only after claiming both open-drain pads and releasing alternate functions.
+@export("esp32s3_i2c_route_claimed")
+pub fn i2c_route_claimed(scl: i32, sda: i32) -> i32 needs { Mmio } {
+    if scl == sda || !i2c_claimed_pad(scl) || !i2c_claimed_pad(sda) { return -1 }
+    i2c_connect(scl, sda)
+}
+
+priv fn i2c_connect(scl: i32, sda: i32) -> i32 needs { Mmio } {
     matrix_input(91u32, scl)
     matrix_input(92u32, sda)
     matrix_output(scl, 91u32)

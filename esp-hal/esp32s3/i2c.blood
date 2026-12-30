@@ -87,7 +87,7 @@ priv fn i2c_error(flags: u32) -> i32 {
 priv fn i2c_done(port: I2cPort, commands: i32) -> bool needs { Mmio } {
     let base = i2c_base(port)
     for index in 0..commands {
-        let command = Mmio.load(base + I2C_CMD + 4u32 * index.to_u32())
+        let command = Mmio.load(base + I2C_CMD + 4u32 * (index.to_u32() & 7u32))
         if (command & 0x80000000u32) == 0u32 { return false }
     }
     true
@@ -109,12 +109,11 @@ priv fn i2c_rx_count(status: u32) -> i32 {
     ((status >> 8u32) & 63u32).to_i32()
 }
 
-priv fn i2c_run(port: I2cPort, rx_count: i32, budget: i32) -> i32 needs { Mmio } {
+priv fn i2c_run(port: I2cPort, commands: i32, rx_count: i32, budget: i32) -> i32 needs { Mmio } {
     let base = i2c_base(port)
     let ctrl = Mmio.load(base + I2C_CTRL)
     Mmio.store(base + I2C_CTRL, ctrl | I2C_UPDATE)
     Mmio.store(base + I2C_CTRL, ctrl | I2C_START)
-    let commands = if rx_count == 0 { 3 } else if rx_count == 1 { 6 } else { 7 }
     for _ in 0..budget {
         let flags = Mmio.load(base + I2C_RAW)
         let error = i2c_error(flags)
@@ -132,7 +131,7 @@ priv fn i2c_run(port: I2cPort, rx_count: i32, budget: i32) -> i32 needs { Mmio }
     -2
 }
 
-priv fn i2c_prepare(port: I2cPort, address: i32, reg: i32) -> i32 needs { Mmio } {
+priv fn i2c_begin(port: I2cPort) -> i32 needs { Mmio } {
     let base = i2c_base(port)
     if i2c_busy(port) { return -3 }
     let ctrl = Mmio.load(base + I2C_CTRL)
@@ -146,30 +145,40 @@ priv fn i2c_prepare(port: I2cPort, address: i32, reg: i32) -> i32 needs { Mmio }
     Mmio.store(base + I2C_CLEAR, 0x7de4u32)
 
     Mmio.store(base + I2C_CMD, I2C_RESTART)
-    Mmio.store(base + I2C_DATA, address.to_u32() << 1u32)
-    Mmio.store(base + I2C_DATA, reg.to_u32())
     0
 }
 
-/// Read 1..32 bytes in one transaction. Drain the FIFO before any other operation.
-priv fn i2c_read_burst_on(port: I2cPort, address: i32, reg: i32, count: i32, budget: i32) -> i32 needs { Mmio } {
-    let base = i2c_base(port)
+@derive(Copy)
+priv enum I2cRead { Direct, Register }
+
+// IDF v6.0.2 esp_driver_i2c/i2c_master.c i2c_master_receive and
+// i2c_master_transmit_receive. Direct reads omit the register and repeated START.
+priv fn i2c_receive(port: I2cPort, kind: I2cRead, address: i32, reg: i32, count: i32, budget: i32) -> i32 needs { Mmio } {
     if !i2c_valid(address, reg, budget) || count < 1 || count > 32 { return -1 }
-    let result = i2c_prepare(port, address, reg)
+    let result = i2c_begin(port)
     if result != 0 { return result }
-    Mmio.store(base + I2C_CMD + 4u32, I2C_WRITE | 2u32)
-    Mmio.store(base + I2C_CMD + 8u32, I2C_RESTART)
-    Mmio.store(base + I2C_CMD + 12u32, I2C_WRITE | 1u32)
-    // IDF v6.0.2 esp_driver_i2c/i2c_master.c i2c_master_transmit_receive.
+    let base = i2c_base(port)
+    let read = (address.to_u32() << 1u32) | 1u32
+    if kind is .Register {
+        Mmio.store(base + I2C_DATA, address.to_u32() << 1u32)
+        Mmio.store(base + I2C_DATA, reg.to_u32())
+        Mmio.store(base + I2C_CMD + 4u32, I2C_WRITE | 2u32)
+        Mmio.store(base + I2C_CMD + 8u32, I2C_RESTART)
+    }
+    let cmd = base + I2C_CMD
+    let prefix = if kind is .Register { cmd + 16u32 } else { cmd + 8u32 }
+    let addr = if kind is .Register { cmd + 12u32 } else { cmd + 4u32 }
+    Mmio.store(addr, I2C_WRITE | 1u32)
     // ACK the prefix, NACK exactly one final byte. Never issue READ(0).
     if count > 1 {
-        Mmio.store(base + I2C_CMD + 16u32, I2C_READ | (count - 1).to_u32())
+        Mmio.store(prefix, I2C_READ | (count - 1).to_u32())
     }
-    let last = if count > 1 { base + I2C_CMD + 20u32 } else { base + I2C_CMD + 16u32 }
+    let last = if count > 1 { prefix + 4u32 } else { prefix }
     Mmio.store(last, I2C_READ | (1u32 << 10u32) | 1u32)
     Mmio.store(last + 4u32, I2C_STOP)
-    Mmio.store(base + I2C_DATA, (address.to_u32() << 1u32) | 1u32)
-    i2c_run(port, count, budget)
+    Mmio.store(base + I2C_DATA, read)
+    let total = if kind is .Register { 6 } else { 4 }
+    i2c_run(port, if count > 1 { total + 1 } else { total }, count, budget)
 }
 
 /// Pop one byte only after a successful burst. Negative values indicate errors.
@@ -190,8 +199,10 @@ priv fn i2c_read_byte_on(port: I2cPort) -> i32 needs { Mmio } {
 priv fn i2c_write_begin_on(port: I2cPort, address: i32, reg: i32, count: i32) -> i32 needs { Mmio } {
     let base = i2c_base(port)
     if !i2c_target(address, reg) || count < 1 || count > 30 { return -1 }
-    let result = i2c_prepare(port, address, reg)
+    let result = i2c_begin(port)
     if result != 0 { return result }
+    Mmio.store(base + I2C_DATA, address.to_u32() << 1u32)
+    Mmio.store(base + I2C_DATA, reg.to_u32())
     Mmio.store(base + I2C_CMD + 4u32, I2C_WRITE | (count + 2).to_u32())
     Mmio.store(base + I2C_CMD + 8u32, I2C_STOP)
     0
@@ -239,11 +250,11 @@ priv fn i2c_write_commit_on(port: I2cPort, budget: i32) -> i32 needs { Mmio } {
     let remaining = i2c_write_remaining(port)
     if remaining < 0 { return remaining }
     if remaining != 0 { return -6 }
-    i2c_run(port, 0, budget)
+    i2c_run(port, 3, 0, budget)
 }
 
 priv fn i2c_read_reg_on(port: I2cPort, address: i32, reg: i32, budget: i32) -> i32 needs { Mmio } {
-    let result = i2c_read_burst_on(port, address, reg, 1, budget)
+    let result = i2c_receive(port, .Register, address, reg, 1, budget)
     if result != 0 { return result }
     i2c_read_byte_on(port)
 }
@@ -268,7 +279,13 @@ pub fn i2c0_init(xtal_hz: i32, bus_hz: i32) -> i32 needs { Mmio } {
 
 @export("esp32s3_i2c_read_burst")
 pub fn i2c_read_burst(address: i32, reg: i32, count: i32, budget: i32) -> i32 needs { Mmio } {
-    i2c_read_burst_on(.Bus1, address, reg, count, budget)
+    i2c_receive(.Bus1, .Register, address, reg, count, budget)
+}
+
+/// Read 1..32 bytes without a register prefix. Drain with i2c_read_byte.
+@export("esp32s3_i2c_read_raw")
+pub fn i2c_read_raw(address: i32, count: i32, budget: i32) -> i32 needs { Mmio } {
+    i2c_receive(.Bus1, .Direct, address, 0, count, budget)
 }
 
 @export("esp32s3_i2c_read_byte")

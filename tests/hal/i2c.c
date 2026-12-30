@@ -86,7 +86,9 @@ void esp_blood_store32(uint32_t addr, uint32_t value)
         if (value & 0x800) ++dev.synced;
         if (value & 0x20) {
             assert(dev.synced && dev.cleared && !REG(RAW));
-            assert(dev.queued >= 3 && REG(CMD) == 0x3000);
+            assert(REG(CMD) == 0x3000);
+            if (dev.queued == 1) assert(port == 0 && (dev.tx[0] & 1));
+            else assert(dev.queued >= 3);
             ++dev.starts;
         }
         value &= ~0xc20u; // write triggers
@@ -136,6 +138,48 @@ static void read_bursts(void)
         CHECK(esp32s3_i2c_read_byte(), -6);
         assert(dev.pop == len);
     }
+}
+
+// ESP32-S3 TRM v1.8 sections 27.4.9–10. A raw read queues only
+// the read address, with no register byte or second START.
+static void raw_reads(void)
+{
+    for (unsigned len = 1; len <= 32; ++len) {
+        reset_model();
+        dev.rx_count = len;
+        dev.done = len == 1 ? 0x0f : 0x1f;
+        for (unsigned i = 0; i < len; ++i) dev.rx[i] = 0x80 + i;
+        CHECK(esp32s3_i2c_read_raw(0x53, len, 1), 0);
+        assert(dev.starts == 1 && !dev.pop && dev.queued == 1 && dev.tx[0] == 0xa7);
+        assert(REG(CMD + 4) == 0x901);
+        if (len > 1) assert(REG(CMD + 8) == 0x1800 + len - 1);
+        unsigned last = len == 1 ? CMD + 8 : CMD + 12;
+        assert(REG(last) == 0x1c01 && REG(last + 4) == 0x1000);
+        for (unsigned i = 0; i < len; ++i) CHECK(esp32s3_i2c_read_byte(), (int)(0x80 + i));
+        CHECK(esp32s3_i2c_read_byte(), -6);
+    }
+    reset_model();
+    dev.done = 7; // STOP missing for one byte
+    CHECK(esp32s3_i2c_read_raw(8, 1, 3), -2);
+    assert(!dev.pop && dev.polls == 3 && dev.tx[0] == 0x11);
+    reset_model();
+    dev.done = 0x0f; // STOP missing for two bytes
+    dev.rx_count = 2;
+    CHECK(esp32s3_i2c_read_raw(119, 2, 3), -2);
+    assert(!dev.pop && dev.polls == 3 && dev.tx[0] == 0xef);
+    reset_model();
+    CHECK(esp32s3_i2c_read_raw(8, 2, 1), -6);
+    assert(!dev.pop);
+    reset_model();
+    dev.result |= NACK;
+    CHECK(esp32s3_i2c_read_raw(8, 1, 1), -4);
+    assert(!dev.pop);
+    reset_model();
+    REG(SR) = BUSY;
+    CHECK(esp32s3_i2c_read_raw(8, 1, 1), -3);
+    REG(SR) = REG(CTR) = 0;
+    CHECK(esp32s3_i2c_read_raw(8, 1, 1), -7);
+    assert(!dev.stores);
 }
 
 static void write_bursts(void)
@@ -282,6 +326,12 @@ static void register_transfers(void)
 
 int main(void)
 {
+    CHECK(esp32s3_i2c_read_raw(7, 1, 1), -1);
+    CHECK(esp32s3_i2c_read_raw(120, 1, 1), -1);
+    CHECK(esp32s3_i2c_read_raw(8, 0, 1), -1);
+    CHECK(esp32s3_i2c_read_raw(8, 33, 1), -1);
+    CHECK(esp32s3_i2c_read_raw(8, 1, 0), -1);
+    CHECK(esp32s3_i2c_read_raw(8, 1, 65536), -1);
     CHECK(esp32s3_i2c_read_burst(7, 0, 2, 1), -1);
     CHECK(esp32s3_i2c_read_burst(8, 0, 0, 1), -1);
     CHECK(esp32s3_i2c_read_burst(8, 0, 33, 1), -1);
@@ -295,10 +345,11 @@ int main(void)
     CHECK(esp32s3_i2c_write_commit(65536), -1);
     assert(!dev.accesses);
 
+    raw_reads();
     read_bursts();
     write_bursts();
     burst_errors();
 
     for (port = 0; port < sizeof ports / sizeof *ports; ++port) register_transfers();
-    puts("ESP32-S3 I2C0 and I2C1 register transfers, timing, faults and I2C1 bursts passed");
+    puts("ESP32-S3 I2C0 and I2C1 register transfers, timing, faults and I2C1 raw reads and bursts passed");
 }
