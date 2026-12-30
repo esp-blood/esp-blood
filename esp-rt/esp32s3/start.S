@@ -200,10 +200,16 @@ __bad_ram:
 
 .global __rt_fault
 __rt_fault:
+    // Leave the interrupted return address and SP visible to a debugger.
+    // ESP-IDF v6.0.2 xtensa/xtensa_vectors.S preserves a0 in EXCSAVE_1.
+    // This terminal handler never resumes and cannot unwind nested faults.
+    wsr.excsave1 a0
+    rsync
     movi a0, __rt_state
     s32i a3, a0, 4
     s32i a2, a0, 0
     memw
+    rsr.excsave1 a0
 .global __faulted
 __faulted:
     j __faulted

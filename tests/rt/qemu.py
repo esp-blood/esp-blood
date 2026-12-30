@@ -21,11 +21,18 @@ def read_uart(uart):
     return log
 
 
-def run(image, tmp, address=None, ready=b"entry 0x"):
+def run(image, tmp, address=None, ready=b"entry 0x", *, stack=None):
     """Boot in an empty directory. Return UART bytes, CPU0 PC and raw monitor output."""
     commands = b"stop\ninfo registers\n"
     if address is not None:
         commands += b"xp /3wx 0x%08x\n" % address
+    if stack is not None:
+        base, words = stack
+        # esp-rt/esp32s3/ram.ld reserves 16 KiB at the top of DRAM.
+        if not (1 <= words <= 4096 and base % 4 == 0
+                and 0x3fcc4000 <= base < base + words * 4 <= 0x3fcc8000):
+            raise ValueError("outside CPU0 stack")
+        commands += b"xp /%dwx 0x%08x\n" % (words, base)
     if not 0 < image.stat().st_size <= FLASH_SIZE:
         sys.exit("Image must fit the 4 MiB emulated flash")
     (tmp / "flash.bin").write_bytes(image.read_bytes().ljust(FLASH_SIZE, b"\xff"))
@@ -55,25 +62,25 @@ def run(image, tmp, address=None, ready=b"entry 0x"):
     return read_uart(uart), int(match[1], 16), monitor
 
 
-def check(elf, image, tmp):
+def check(elf, image, tmp, marker=MARKER):
     symbols = subprocess.check_output(
         ["xtensa-esp-elf-nm", "-g", "--defined-only", elf.resolve()], text=True, timeout=5)
     addresses = {name: int(value, 16) for value, name in
                  re.findall(r"^([0-9a-f]+) T (_start|__returned)$", symbols, re.M)}
     if len(addresses) != 2:
         sys.exit("QEMU test requires global text symbols _start and __returned")
-    log, pc, _ = run(image, tmp, ready=MARKER)
+    log, pc, _ = run(image, tmp, ready=marker)
     entry = b"entry 0x%08x\r\n" % addresses["_start"]
     if (not log.startswith(b"ESP-ROM:esp32s3-")
             or log.count(b"ESP-ROM:") != 1 or b"(SPI_FLASH_BOOT)" not in log
-            or log.count(entry) != 1 or log.count(MARKER) != 1
-            or not log.endswith(entry + MARKER)):
+            or log.count(entry) != 1 or log.count(marker) != 1
+            or not log.endswith(entry + marker)):
         sys.exit(f"Expected one ROM flash boot and Blood marker, CPU0 PC={pc:08x}, "
                  f"UART={log[:512]!r}")
     if pc != addresses["__returned"]:
         sys.exit(f"CPU0 PC={pc:08x}, expected __returned at 0x{addresses['__returned']:08x}")
     print(f"QEMU SPI_FLASH_BOOT -> _start 0x{addresses['_start']:08x}"
-          f" -> {MARKER.strip().decode()} -> __returned 0x{addresses['__returned']:08x}")
+          f" -> {marker.strip().decode()} -> __returned 0x{addresses['__returned']:08x}")
 
 
 if __name__ == "__main__":
