@@ -1,0 +1,95 @@
+# Blood on ESP microcontrollers
+
+The SDK provides a build boundary between Blood packages and native applications.
+Its [coverage map](parity.md) tracks the esp-rs ecosystem across the ESP family.
+The first cross-compilation target is ESP32-S3.
+
+## Today's SDK
+
+```mermaid
+flowchart LR
+    A["Blood package"] --> B["build-library.sh"]
+    B --> C["Static archive + C header"]
+    C --> D["Host C harness"]
+    C --> E["ESP-IDF component"]
+    E --> F["Application firmware"]
+```
+
+The [build driver](../tools/build-library.sh) isolates package sources,
+compiler state, and outputs. It selects the upstream compiler for the host
+or the [pinned fork](../tools/bootstrap-compiler.sh) for Xtensa.
+The [CMake helper](../esp-idf/blood.cmake) imports the archive and exposes
+the generated header. An application supplies its service callbacks.
+
+The [ABI fixture](../tests/abi) is board independent. A host process exercises
+the C → Blood → C call. Target inspection checks machine type and symbols.
+Neither check can qualify a device. See the [build guide](build.md).
+
+## Repository boundary
+
+[esp-blood/demos](https://github.com/esp-blood/demos) owns each application's
+policy, board references, Kconfig, component lock, image verification, and
+hardware test plan. The demo records an exact SDK commit in `sdk.rev`.
+Its driver exports the three SDK files from that commit and leaves local
+SDK edits untouched. The SDK has no build-time dependency on a demo.
+The [Watcher example](https://github.com/esp-blood/demos/tree/main/examples/watcher)
+is the first integration consumer. Application-specific checks belong there.
+
+## Intended package boundaries
+
+The table defines responsibilities as the SDK grows. Introduce a package
+when a testable consumer exists. The first build implements only the path above.
+
+| Layer | Proposed packages or location | Responsibility |
+| --- | --- | --- |
+| Applications | `esp-blood/demos` | User interaction, state, rendering, and task policy. |
+| Boards | `boards/` | Pin and power data by revision, safe initialization, bus ownership, and teardown. The Watcher board composes display, encoder, and touch. |
+| Portable contracts | `embedded/` | Blood services for GPIO, time, I/O, storage, graphics, and events. A caller supplies providers. Tests use deterministic substitutes. |
+| SDK path | `esp-idf/` | Generate allowlisted declarations for `sys`, implement typed drivers in `hal`, compose network, storage, and event services in `svc`. IDF owns startup and FreeRTOS. |
+| Bare-metal path | `esp-pacs/`, `esp-hal/`, `esp-rtos/`, `esp-radio/` | Generate register access, implement startup, ROM calls, drivers, synchronization, optional scheduling, and eligible radio adapters. |
+| Execution | `runtime/` | Define allocation, alignment, traps, thread-local state, task entry and exit, and logging per backend. |
+| Targets and tools | `metadata/`, `tools/`, external compiler | Resolve chip, ISA, SDK, compiler, linker, image format, and host tools from pinned inputs. Reject unsupported combinations. |
+
+Keep compiler pins and SDK tests with the interfaces they protect.
+New packages need an independent consumer and a repeatable check before
+they warrant a separate repository.
+
+## Backend choice
+
+Use one backend per image. IDF supplies a known boot path and vendor drivers
+while we measure Blood on Xtensa. For bare metal, start on a RISC-V chip and
+check startup, linker sections, clocks, traps, and interrupts before adding
+peripherals. IDF and bare-metal drivers must never own the same peripheral.
+A target record must identify chip revision constraints, core type, supported
+backend, memory layout, and board variant. Keep coprocessor images separate.
+
+The planned generator consumes pinned chip metadata, vendor register
+descriptions, and reviewed patches. Record input hashes, tool versions,
+and regeneration commands beside its output. Check register offsets and
+field masks against the vendor headers. Exercise hardware side effects
+separately. A successful register generation grants no driver support.
+
+## ABI and concurrency rules
+
+- Cross the boundary with fixed-width scalars first. Generate declarations.
+  Wrap C macros, bitfields, unions, and opaque callbacks in small C functions.
+  Add buffer APIs only with explicit length, alignment, lifetime, and aliasing tests.
+- Give each resource one owner. Borrow panel handles for the BSP lifetime.
+  Keep queued DMA buffers live through completion. Serialize shared expander,
+  display, and input operations. Interrupt handlers may enqueue events only.
+- Return expected driver failures as data. Define a separate policy for traps.
+  Test allocation failures, task teardown, and stack margins before allowing
+  a second Blood caller. Keep SDK errors available for diagnosis.
+- Use the same pure tests on both backends as they appear. Measure image size,
+  internal RAM, heap low-water mark, task stack margin, and input latency under
+  matched configurations. Avoid inferring runtime cost from file size alone.
+
+## Compiler risk
+
+The [upstream target discussion](https://github.com/anomalyco/blood/issues/3561)
+describes experimental Xtensa builds. The [community report](https://github.com/anomalyco/blood/issues/3561#issuecomment-8194570377)
+raises task-local storage and alignment issues. A [follow-up](https://github.com/anomalyco/blood/issues/3561#issuecomment-8204804443)
+raises literal reach for larger programs. Check the exact compiler, C library,
+assembly, linked sections, and task behavior on Watcher. Another board's results
+cannot qualify this combination. If a toolchain change breaks the target,
+keep the C baseline and last verified toolchain available for comparison.

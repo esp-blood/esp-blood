@@ -1,0 +1,2 @@
+ts	phase	decision	why	evidence	result
+2026-12-30T09:25:07Z	boundary	Keep the SDK independent of board applications	An ABI check must run without a Watcher or BSP	tests/check-sdk.sh	Host callback passed and ESP32-S3 symbols inspected
