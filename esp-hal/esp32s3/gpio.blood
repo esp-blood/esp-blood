@@ -1,9 +1,5 @@
 namespace esp32s3_hal
 
-// IDF v6.0.2 components/soc/esp32s3/register/soc/{reg_base,gpio_reg}.h
-// define GPIO_IN[1], GPIO_OUT[1]_W1TS and GPIO_OUT[1]_W1TC.
-priv const GPIO: u32 = 0x60004000u32
-
 pub extern service Mmio {
     priv fn load(address: u32) -> u32 = "esp_blood_load32"
     priv fn store(address: u32, value: u32) = "esp_blood_store32"
@@ -27,16 +23,18 @@ priv fn mask(pin: i32) -> u32 {
 @export("esp32s3_gpio_read")
 pub fn read(pin: i32) -> i32 needs { Mmio } {
     if !allowed(pin) { return -1 }
-    let offset = if pin < 32 { 0x3cu32 } else { 0x40u32 }
-    if (Mmio.load(GPIO + offset) & mask(pin)) == 0u32 { 0 } else { 1 }
+    // GPIO_IN[1], ESP-IDF v6.0.2 components/soc/esp32s3/register/soc/gpio_reg.h.
+    let input = if pin < 32 { PAC_GPIO_IN } else { PAC_GPIO_IN1 }
+    if (Mmio.load(input) & mask(pin)) == 0u32 { 0 } else { 1 }
 }
 
 /// Update one configured output latch. Return 0 on success or -1 on invalid input.
 @export("esp32s3_gpio_write")
 pub fn write(pin: i32, level: i32) -> i32 needs { Mmio } {
     if !allowed(pin) || (level != 0 && level != 1) { return -1 }
-    let set = if pin < 32 { 0x08u32 } else { 0x14u32 }
-    let offset = if level == 1 { set } else { set + 4u32 }
-    Mmio.store(GPIO + offset, mask(pin))
+    // GPIO_OUT[1]_W1TS and W1TC, ESP-IDF v6.0.2 esp32s3 gpio_reg.h.
+    let set = if pin < 32 { PAC_GPIO_OUT_W1TS } else { PAC_GPIO_OUT1_W1TS }
+    let clear = if pin < 32 { PAC_GPIO_OUT_W1TC } else { PAC_GPIO_OUT1_W1TC }
+    Mmio.store(if level == 1 { set } else { clear }, mask(pin))
     0
 }

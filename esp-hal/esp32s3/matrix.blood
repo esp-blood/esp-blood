@@ -4,17 +4,21 @@ namespace esp32s3_hal
 // GPIO_FUNCn_IN_SEL_CFG: indexed by signal. Select the matrix (bit 7),
 // clear inversion (bit 6) and select the pad in bits 5..0.
 priv fn matrix_input(signal: u32, pin: i32) needs { Mmio } {
-    let addr = GPIO + 0x154u32 + 4u32 * signal
-    Mmio.store(addr, (Mmio.load(addr) & 0xffffff00u32) | 0x80u32 | pin.to_u32())
+    let addr = PAC_GPIO_FUNC0_IN_SEL_CFG + 4u32 * signal
+    let fields = PAC_GPIO_SIG0_IN_SEL_MASK | PAC_GPIO_FUNC0_IN_INV_SEL_MASK | PAC_GPIO_FUNC0_IN_SEL_MASK
+    Mmio.store(addr, (Mmio.load(addr) & ~fields) | PAC_GPIO_SIG0_IN_SEL_MASK | pin.to_u32())
 }
 
 // GPIO_FUNCn_OUT_SEL_CFG in the same header is indexed by pad.
 // IDF v6.0.2 esp_hal_gpio/esp32s3/include/hal/gpio_ll.h,
 // gpio_ll_set_output_enable_ctrl: OEN_SEL=0 lets the peripheral drive OE.
 // Replace data and OE together, with neither polarity inverted.
+priv const MATRIX_OUTPUT_FIELDS: u32 = PAC_GPIO_FUNC0_OEN_INV_SEL_MASK | PAC_GPIO_FUNC0_OEN_SEL_MASK
+    | PAC_GPIO_FUNC0_OUT_INV_SEL_MASK | PAC_GPIO_FUNC0_OUT_SEL_MASK
+
 priv fn matrix_output(pin: i32, signal: u32) needs { Mmio } {
-    let addr = GPIO + 0x554u32 + gpio_word_offset(pin)
-    Mmio.store(addr, (Mmio.load(addr) & 0xfffff000u32) | signal)
+    let addr = PAC_GPIO_FUNC0_OUT_SEL_CFG + gpio_word_offset(pin)
+    Mmio.store(addr, (Mmio.load(addr) & ~MATRIX_OUTPUT_FIELDS) | signal)
 }
 
 // IDF v6.0.2 components/soc/esp32s3/include/soc/gpio_sig_map.h and

@@ -98,10 +98,9 @@ else
     echo "Runtime imports: $(paste -sd ' ' imports)"
 fi
 # ESP-IDF v6.0.2 components/soc/esp32s3/register/soc/{gpio_reg,reg_base}.h.
-# The pinned compiler materializes both input addresses and computes the
-# set/clear offset from the GPIO base. The host checks every final address.
+# Check both input and all four atomic output addresses in the compiled HAL.
 xtensa-esp-elf-objdump -dr libesp32s3_hal.a > driver
-for suffix in 00 3c 40; do
+for suffix in 08 0c 14 18 3c 40; do
     grep -Eq "[[:space:]]600040$suffix[[:space:]]" driver
 done
 grep -Eq 'R_XTENSA_32[[:space:]]+esp_blood_load32$' driver
