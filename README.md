@@ -65,7 +65,12 @@ unit. I2C1 polls the [touch controller](docs/watcher.md#capacitive-touch).
 The BSP also supports [power monitoring and hold](docs/watcher.md#battery-and-system-power),
 [low-volume playback](docs/watcher-audio.md) and an explicit
 [microphone level check](docs/watcher-mic.md). The PCB revision is unknown.
-See the [qualification checklist](docs/qualification.md) before release.
+
+The [hardware record](https://github.com/esp-blood/demos/blob/3d6bbf34eb03aa5d06311b11f387ee7437bec96d/docs/watcher-validation.md) covers
+battery operation, the two-note cue and batched RGB565 draws. Separate
+RAM tests checked the full 8 MiB PSRAM window, microphone levels and two
+cooperative tasks. See the [qualification checklist](docs/qualification.md)
+for the remaining work.
 
 ## Try a callback without hardware
 

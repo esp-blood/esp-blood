@@ -59,7 +59,11 @@ python3 tests/esp-backtrace/check.py
 显示界面并响应滚轮和按键。I2C1 轮询[触摸控制器](docs/watcher.md#capacitive-touch)。
 BSP 还提供[电源状态与电池供电保持](docs/watcher.md#battery-and-system-power)、
 [低音量播放](docs/watcher-audio.md)和按需执行的[麦克风电平检测](docs/watcher-mic.md)。
-实物 PCB 版本未知。发布前请核对[验收清单](docs/qualification.md)。
+实物 PCB 版本未知。
+
+[真机记录](https://github.com/esp-blood/demos/blob/3d6bbf34eb03aa5d06311b11f387ee7437bec96d/docs/watcher-validation.md)涵盖电池供电、双音提示和 RGB565 批量绘制。
+独立 RAM 测试覆盖完整的 8 MiB PSRAM、麦克风电平和两个协作任务。
+剩余验证工作见[验收清单](docs/qualification.md)。
 
 ## 不用开发板，先跑通一次回调
 

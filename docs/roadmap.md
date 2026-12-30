@@ -21,9 +21,13 @@ and [audio level measurement](watcher-mic.md). The [CPU0 startup](rt.md)
 runs the allocator, scheduler and console in [QEMU](standalone.md).
 A separate [Watcher probe](watcher.md) exercises the wheel decoder there.
 The [fault decoder](esp-backtrace.md) checks live windows and spilled frames.
-No physical device is qualified. Next steps are a revision-specific boot
-and recovery plan, clock and watchdog observations, loopback, bus recovery,
-and a verified board-level ownership model. Keep the Watcher baseline intact.
+
+The [physical record](https://github.com/esp-blood/demos/blob/3d6bbf34eb03aa5d06311b11f387ee7437bec96d/docs/watcher-validation.md) covers one Watcher.
+The unit ran from battery and restarted from Flash. Independent RAM tests
+exercised PSRAM, audio input and the scheduler. PCB identity, repeatability,
+clock margins, watchdog behavior and recovery under sustained peripheral
+load still require [qualification](qualification.md). Keep the Watcher
+baseline intact.
 
 ## Native Watcher bring-up
 
