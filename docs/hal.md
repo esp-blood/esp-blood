@@ -1,6 +1,7 @@
 # ESP32-S3 native HAL
 
-One [Blood package](../esp-hal/esp32s3) implements 19 scalar functions.
+One [Blood package](../esp-hal/esp32s3) implements 38 scalar functions.
+The [PAC](pac.md) supplies checked register addresses and field masks.
 It uses two Xtensa assembly functions for ordered 32-bit register access.
 The driver's register logic has no ESP-IDF driver dependency. The
 [link profile](native-hal.md) determines which runtime services the application
@@ -14,8 +15,11 @@ must provide. All results below are host tests and static link checks.
 | [Timer](timer.md) | 6 | Start, stop and capture TIMG1 timer 1. The platform keeps the shared group clock active and releases reset. |
 | [Controller gates](gates.md) | 2 | Enable and pulse reset for an idle I2C1 or SPI2 under exclusive clock control. |
 | [Signal matrix](matrix.md) | 2 | Connect prepared pads to I2C1 or SPI2. Duplicate or unsupported pad numbers fail before register access. |
-| [I²C](i2c.md) | 3 | A single master at 100 or 400 kHz from a 40 MHz crystal. Read or write one byte at an eight-bit register index. |
-| [SPI](spi.md) | 2 | SPI2 master at 1 MHz from a 40 MHz crystal. Each mode 0 full-duplex transfer uses one byte and one hardware CS0 assertion. |
+| [I²C](i2c.md) | 8 | I2C1 at 100 or 400 kHz. One eight-bit register index, 1 to 32 bytes read or 1 to 30 bytes written. |
+| [SPI](spi.md) | 6 | SPI2 mode 0 at 1 MHz. One CS0 assertion covers 1 to 64 bytes of full-duplex data. |
+| [UART](uart.md) | 4 | Poll UART0 for TX, RX or drain. Optional 115200 8N1 setup discards queued input. |
+| [PWM](pwm.md) | 4 | LEDC timer 0 and channel 0. Reserve the entire controller before reset. |
+| [DMA](dma.md) | 2 | Internal DRAM copies using GDMA pair 0, trigger 9 and two caller-owned descriptors. |
 
 The design follows the separation of peripheral ownership, routing and
 drivers in [esp-hal](https://github.com/esp-rs/esp-hal/tree/2332dba50b78db7cb5c64eeecbde4b3560f188e5/esp-hal/src).
@@ -23,7 +27,7 @@ In this version, the caller must reserve resources and serialize access
 across cores, tasks and interrupt handlers. These functions cannot detect
 another owner. Never take over a peripheral from the Watcher BSP.
 
-For each bus, first choose verified pads and configure their idle levels
+For I2C1 and SPI2, first choose verified pads and configure their idle levels
 under GPIO control. Then enable and reset the idle controller, initialize
 it, connect its signals, and transfer only after each preceding operation
 succeeds. A polling budget of 1–65,535 limits iterations per wait. Elapsed
@@ -65,14 +69,14 @@ required by the library.
 
 - [Host suites](../tests/hal) run against ordinary exports and the native
   entry declarations with simulated memory services. Each profile runs
-  eight Blood unit tests and seven C harnesses. The host runtime still
+  nine Blood unit tests and ten C harnesses. The host runtime still
   provides trap diagnostics for these checks.
-- The [target checks](../tests/check-hal.sh) force all 19 exports into the
+- The [target checks](../tests/check-hal.sh) force all 38 exports into the
   link, check the memory routines and compare dependency requirements.
   The standard relocatable object with unused sections and symbol records
   removed retains 4,460 bytes of `.tbss` and a reference to `free`.
-- The native final link with `-nostdlib` retained all 19 operations in
-  3,422 bytes of text, with zero data, BSS, TLS or undefined symbols.
+- The native final link with `-nostdlib` retained all 38 operations in
+  6,958 bytes of text, with zero data, BSS, TLS or undefined symbols.
   A second link rooted only the [Blood caller](../tests/hal/client/probe.blood)
   and retained a 114-byte GPIO read path. Both use the pinned toolchain.
   These sizes describe link probes without board startup code.

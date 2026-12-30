@@ -17,7 +17,7 @@ if [[ $1 == host ]]; then
     "$root/tools/build-library.sh" host esp32s3_hal staged bare
     for profile in regular bare; do
         echo "Testing $profile ABI with simulated registers"
-        for suite in gpio gpio_init gates matrix timer i2c spi; do
+        for suite in gpio gpio_init gates matrix timer i2c spi uart pwm dma; do
             cc -std=c11 -Wall -Wextra -Werror -I "$profile" \
                 -include regular/esp32s3_hal.h -include native.h "$root/tests/hal/$suite.c" \
                 "$profile/libesp32s3_hal.a" -o "$suite"
@@ -38,7 +38,12 @@ exports=(
     gpio_input gpio_output gpio_read gpio_write
     timer_start timer_capture timer_low timer_high timer_elapsed timer_stop
     i2c_enable i2c_route i2c_init i2c_read_reg i2c_write_reg
+    i2c_read_burst i2c_read_byte i2c_write_begin i2c_write_push i2c_write_commit
     spi_enable spi_route spi_init spi_transfer
+    spi_prepare spi_stage spi_exchange spi_result
+    uart_init uart_write uart_flush uart_read
+    pwm_start pwm_route pwm_duty pwm_stop
+    dma_enable dma_copy
 )
 roots=()
 for op in "${exports[@]}"; do

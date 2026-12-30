@@ -1,0 +1,100 @@
+namespace esp32s3_hal
+
+// ESP-IDF v6.0.2 components/soc/esp32s3/register/soc/{reg_base,system_reg,
+// ledc_reg}.h. SYSTEM LEDC clock and reset use bit 11. Only LS channel 0
+// and timer 0 are configured, but the source and reset affect all channels.
+priv const PWM_GATE: u32 = PAC_SYSTEM_LEDC_CLK_EN_MASK
+priv const PWM_CHANNEL: u32 = PAC_LEDC_LSCH0_CONF0
+priv const PWM_TIMER: u32 = PAC_LEDC_LSTIMER0_CONF
+priv const PWM_SOURCE: u32 = PAC_LEDC_CONF
+
+priv fn pwm_clocked() -> bool needs { Mmio } {
+    (Mmio.load(GATES_CLOCK) & PWM_GATE) != 0 &&
+        (Mmio.load(GATES_RESET) & PWM_GATE) == 0
+}
+
+priv fn pwm_running() -> bool needs { Mmio } {
+    if !pwm_clocked() || (Mmio.load(PWM_CHANNEL) & 7u32) != 4u32 { return false }
+    // Timer 0 must use the 10-bit profile, with PAUSE and RST clear.
+    // ESP-IDF v6.0.2 esp_driver_ledc/src/ledc.c, LEDC_IS_DIV_INVALID.
+    let timer = Mmio.load(PWM_TIMER)
+    (timer & 0xc0000fu32) == 10u32 && (timer & PAC_LEDC_CLK_DIV_LSTIMER0_MASK) >= 0x1000u32 &&
+        (Mmio.load(PWM_SOURCE) & 3u32) == 3u32
+}
+
+// ESP-IDF v6.0.2 esp_driver_ledc/src/ledc.c ledc_calculate_divisor and
+// esp_hal_ledc/esp32s3/include/hal/ledc_ll.h LEDC_LL_FRACTIONAL_BITS.
+// With a 40 MHz XTAL and 1024 ticks per period the 10.8 fixed-point
+// divider is 10000000 / Hz. Round to the nearest representable divider.
+priv fn pwm_divider(hz: i32) -> u32 {
+    if hz < 39 || hz > 39062 { return 0u32 }
+    let rate = hz.to_u32()
+    (10000000u32 + (rate >> 1u32)) / rate
+}
+
+// ESP-IDF v6.0.2 docs/en/api-reference/peripherals/ledc.rst and
+// soc/esp32s3/include/soc/soc_caps.h. At 10 bits, below the 14-bit
+// maximum, 1024 represents a full period without overflowing the counter.
+priv fn pwm_valid_duty(duty: i32) -> bool {
+    duty >= 0 && duty <= 1024
+}
+
+// esp-hal 2332dba esp-hal/src/ledc/low_level/v2.rs and ESP-IDF v6.0.2
+// ledc_reg.h LSCH0_DUTY, CONF0/1 and DUTY_CHNG_END_LSCH0_INT_CLR.
+// Arm one step of zero scale. Clear only the previous channel 0 event.
+priv fn pwm_apply(duty: i32) needs { Mmio } {
+    Mmio.store(PAC_LEDC_INT_CLR, 16u32)
+    Mmio.store(PAC_LEDC_LSCH0_DUTY, duty.to_u32() << 4u32)
+    Mmio.store(PWM_CHANNEL, 4u32)
+    Mmio.store(PAC_LEDC_LSCH0_CONF1, 0xc0100400u32)
+    Mmio.store(PWM_CHANNEL, 0x14u32)
+}
+
+/// Reserve the entire LEDC and serialize SYSTEM writes before starting.
+@export("esp32s3_pwm_start")
+pub fn pwm_start(hz: i32, duty: i32) -> i32 needs { Mmio } {
+    let div = pwm_divider(hz)
+    if div == 0u32 || !pwm_valid_duty(duty) { return -1 }
+    if pwm_clocked() && (Mmio.load(PWM_CHANNEL) & 4u32) != 0 { return -3 }
+    if gates_enable(PWM_GATE) != 0 { return -3 }
+
+    // IDF v6.0.2 esp32s3 ledc_ll.h ledc_ll_set_slow_clk_sel selects
+    // XTAL with 3. soc/clk_tree_defs.h specifies 40 MHz. LSTIMER0_CONF
+    // updates the divider and duty resolution with reset and pause clear.
+    Mmio.store(PWM_SOURCE, 3u32)
+    if (Mmio.load(PWM_SOURCE) & 3u32) != 3u32 { return -3 }
+    Mmio.store(PWM_TIMER, 0x0200000au32 | (div << 4u32))
+    Mmio.store(PAC_LEDC_LSCH0_HPOINT, 0u32)
+    pwm_apply(duty)
+    0
+}
+
+/// Route the running channel to a prepared push-pull pad.
+@export("esp32s3_pwm_route")
+pub fn pwm_route(pin: i32) -> i32 needs { Mmio } {
+    if !gpio_can_init(pin) { return -1 }
+    if !pwm_running() { return -3 }
+    // IDF v6.0.2 soc/esp32s3/include/soc/gpio_sig_map.h LEDC_LS_SIG_OUT0_IDX.
+    matrix_output(pin, 73u32)
+    0
+}
+
+/// Request a new duty only after the previous update has completed.
+@export("esp32s3_pwm_duty")
+pub fn pwm_duty(duty: i32) -> i32 needs { Mmio } {
+    if !pwm_valid_duty(duty) { return -1 }
+    // IDF v6.0.2 ledc_reg.h DUTY_CHNG_END_LSCH0_INT_RAW, bit 4.
+    if !pwm_running() || (Mmio.load(PAC_LEDC_INT_RAW) & 16u32) == 0 { return -3 }
+    pwm_apply(duty)
+    0
+}
+
+/// Disable the output at idle low. The timer and matrix stay configured.
+@export("esp32s3_pwm_stop")
+pub fn pwm_stop() -> i32 needs { Mmio } {
+    if !pwm_running() { return -3 }
+    // IDF v6.0.2 esp_driver_ledc/src/ledc.c ledc_stop. Clear SIG_OUT_EN
+    // and IDLE_LV, and request the LS channel update with PARA_UP.
+    Mmio.store(PWM_CHANNEL, 16u32)
+    0
+}

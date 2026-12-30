@@ -2,16 +2,15 @@ namespace esp32s3_hal
 
 // ESP-IDF v6.0.2 components/soc/esp32s3/register/soc/{reg_base,i2c_reg}.h.
 // Only I2C1. The caller owns its clock gate, reset and both routed pins.
-priv const I2C1: u32 = 0x60027000u32
-priv const I2C_CTRL: u32 = I2C1 + 0x04u32
-priv const I2C_STATUS: u32 = I2C1 + 0x08u32
-priv const I2C_FIFO: u32 = I2C1 + 0x18u32
-priv const I2C_DATA: u32 = I2C1 + 0x1cu32
-priv const I2C_RAW: u32 = I2C1 + 0x20u32
-priv const I2C_CLEAR: u32 = I2C1 + 0x24u32
-priv const I2C_CMD: u32 = I2C1 + 0x58u32
-priv const I2C_UPDATE: u32 = 1u32 << 11u32
-priv const I2C_START: u32 = 1u32 << 5u32
+priv const I2C_CTRL: u32 = PAC_I2C1_CTR
+priv const I2C_STATUS: u32 = PAC_I2C1_SR
+priv const I2C_FIFO: u32 = PAC_I2C1_FIFO_CONF
+priv const I2C_DATA: u32 = PAC_I2C1_DATA
+priv const I2C_RAW: u32 = PAC_I2C1_INT_RAW
+priv const I2C_CLEAR: u32 = PAC_I2C1_INT_CLR
+priv const I2C_CMD: u32 = PAC_I2C1_COMD0
+priv const I2C_UPDATE: u32 = PAC_I2C1_CONF_UPGATE_MASK
+priv const I2C_START: u32 = PAC_I2C1_TRANS_START_MASK
 
 priv fn i2c_busy() -> bool needs { Mmio } {
     (Mmio.load(I2C_STATUS) & 0x10u32) != 0u32
@@ -28,29 +27,33 @@ pub fn i2c_init(xtal_hz: i32, bus_hz: i32) -> i32 needs { Mmio } {
     let half = if bus_hz == 100000 { 200u32 } else { 50u32 }
     let wait_high = half / 2u32 - 2u32
     let timeout = if bus_hz == 100000 { 12u32 } else { 10u32 }
-    Mmio.store(I2C1 + 0x54u32, 1u32 << 21u32)
+    Mmio.store(PAC_I2C1_CLK_CONF, 1u32 << 21u32)
     // i2c_hal_master_init in esp_hal_i2c/i2c_hal.c. Single master,
     // MSB first, open drain. Preserve reserved and slave-only fields.
     let ctrl = (Mmio.load(I2C_CTRL) & 0xfffff100u32) | 0x13u32
     Mmio.store(I2C_CTRL, ctrl)
-    Mmio.store(I2C1, half - 1u32)
-    Mmio.store(I2C1 + 0x0cu32, 0x20u32 | timeout)
-    Mmio.store(I2C1 + 0x30u32, half / 4u32 - 1u32)
-    Mmio.store(I2C1 + 0x34u32, half / 2u32 - 1u32)
-    Mmio.store(I2C1 + 0x38u32, (wait_high << 9u32) | (half - wait_high))
+    Mmio.store(PAC_I2C1_SCL_LOW_PERIOD, half - 1u32)
+    Mmio.store(PAC_I2C1_TO, 0x20u32 | timeout)
+    Mmio.store(PAC_I2C1_SDA_HOLD, half / 4u32 - 1u32)
+    Mmio.store(PAC_I2C1_SDA_SAMPLE, half / 2u32 - 1u32)
+    Mmio.store(PAC_I2C1_SCL_HIGH_PERIOD, (wait_high << 9u32) | (half - wait_high))
     // START hold, repeated START setup, STOP hold and STOP setup.
     for i in 0u32..4u32 {
-        Mmio.store(I2C1 + 0x40u32 + 4u32 * i, half - 1u32)
+        Mmio.store(PAC_I2C1_SCL_START_HOLD + 4u32 * i, half - 1u32)
     }
     // esp-hal@2332dba i2c/master/low_level/mod.rs setup uses two 7-cycle filters.
-    Mmio.store(I2C1 + 0x50u32, 0x377u32)
+    Mmio.store(PAC_I2C1_FILTER_CFG, 0x377u32)
     Mmio.store(I2C_CTRL, ctrl | I2C_UPDATE)
     0
 }
 
 // NXP UM10204 rev. 7.0 Table 4 reserves both groups of eight addresses.
+priv fn i2c_target(address: i32, reg: i32) -> bool {
+    address >= 8 && address <= 119 && reg >= 0 && reg <= 255
+}
+
 priv fn i2c_valid(address: i32, reg: i32, budget: i32) -> bool {
-    address >= 8 && address <= 119 && reg >= 0 && reg <= 255 && budget >= 1 && budget <= 65535
+    i2c_target(address, reg) && budget >= 1 && budget <= 65535
 }
 
 // INT_RAW, ESP-IDF v6.0.2 i2c_reg.h bits 2, 5–8, 10–14. Use checked
@@ -71,8 +74,27 @@ priv fn i2c_done(commands: i32) -> bool needs { Mmio } {
     true
 }
 
-priv fn i2c_wait(reading: bool, budget: i32) -> i32 needs { Mmio } {
-    let commands = if reading { 6 } else { 3 }
+// ESP-IDF v6.0.2 esp_hal_i2c/esp32s3/include/hal/i2c_ll.h lines 30–58.
+// ESP32-S3 TRM v1.8 sections 27.4.9 and 27.4.10 agree with these opcodes
+// and FIFO sizes. The legacy COMMAND0 comment in i2c_reg.h disagrees.
+// Each FIFO holds 32 bytes. The controller has eight command slots.
+priv const I2C_RESTART: u32 = 6u32 << 11u32
+priv const I2C_WRITE: u32 = (1u32 << 11u32) | (1u32 << 8u32)
+priv const I2C_READ: u32 = 3u32 << 11u32
+priv const I2C_STOP: u32 = 2u32 << 11u32
+
+// S3 i2c_reg.h SR.RXFIFO_CNT[13:8], SR.TXFIFO_CNT[23:18]. Use the
+// field names and i2c_ll.h lines 609–624. The SR descriptions reverse
+// the directions relative to TRM v1.8 section 27.4.10 and the LL code.
+priv fn i2c_rx_count(status: u32) -> i32 {
+    ((status >> 8u32) & 63u32).to_i32()
+}
+
+priv fn i2c_run(rx_count: i32, budget: i32) -> i32 needs { Mmio } {
+    let ctrl = Mmio.load(I2C_CTRL)
+    Mmio.store(I2C_CTRL, ctrl | I2C_UPDATE)
+    Mmio.store(I2C_CTRL, ctrl | I2C_START)
+    let commands = if rx_count == 0 { 3 } else if rx_count == 1 { 6 } else { 7 }
     for _ in 0..budget {
         let flags = Mmio.load(I2C_RAW)
         let error = i2c_error(flags)
@@ -84,15 +106,13 @@ priv fn i2c_wait(reading: bool, budget: i32) -> i32 needs { Mmio } {
         if (status & 0x10u32) != 0u32 { continue }
         let late_error = i2c_error(Mmio.load(I2C_RAW))
         if late_error != 0 { return late_error }
-        if !reading { return 0 }
-        if (status & 0x3f00u32) != 0x100u32 { return -6 }
-        return (Mmio.load(I2C_DATA) & 0xffu32).to_i32()
+        if i2c_rx_count(status) != rx_count { return -6 }
+        return 0
     }
     -2
 }
 
-priv fn i2c_transfer(address: i32, reg: i32, value: i32, reading: bool, budget: i32) -> i32 needs { Mmio } {
-    if !i2c_valid(address, reg, budget) || value < 0 || value > 255 { return -1 }
+priv fn i2c_prepare(address: i32, reg: i32) -> i32 needs { Mmio } {
     if i2c_busy() { return -3 }
     let ctrl = Mmio.load(I2C_CTRL)
     if (ctrl & 0xffu32) != 0x13u32 { return -7 }
@@ -104,37 +124,114 @@ priv fn i2c_transfer(address: i32, reg: i32, value: i32, reading: bool, budget: 
     // Clear only the watched stale flags. No W1C during a live transfer.
     Mmio.store(I2C_CLEAR, 0x7de4u32)
 
-    // ESP-IDF v6.0.2 S3 i2c_ll.h lines 38–58. Opcodes at bit 11,
-    // ACK check at bit 8, final read NACK at bit 10. STOP ends the list.
-    let start = 6u32 << 11u32
-    let checked_write = (1u32 << 11u32) | (1u32 << 8u32)
-    let stop = 2u32 << 11u32
-    Mmio.store(I2C_CMD, start)
-    if reading {
-        Mmio.store(I2C_CMD + 4u32, checked_write | 2u32)
-        Mmio.store(I2C_CMD + 8u32, start)
-        Mmio.store(I2C_CMD + 12u32, checked_write | 1u32)
-        Mmio.store(I2C_CMD + 16u32, (3u32 << 11u32) | (1u32 << 10u32) | 1u32)
-        Mmio.store(I2C_CMD + 20u32, stop)
-    } else {
-        Mmio.store(I2C_CMD + 4u32, checked_write | 3u32)
-        Mmio.store(I2C_CMD + 8u32, stop)
-    }
-    let target = address.to_u32() << 1u32
-    Mmio.store(I2C_DATA, target)
+    Mmio.store(I2C_CMD, I2C_RESTART)
+    Mmio.store(I2C_DATA, address.to_u32() << 1u32)
     Mmio.store(I2C_DATA, reg.to_u32())
-    Mmio.store(I2C_DATA, if reading { target | 1u32 } else { value.to_u32() })
-    Mmio.store(I2C_CTRL, ctrl | I2C_UPDATE)
-    Mmio.store(I2C_CTRL, ctrl | I2C_START)
-    i2c_wait(reading, budget)
+    0
+}
+
+/// Read 1..32 bytes in one transaction. Drain the FIFO before any other operation.
+@export("esp32s3_i2c_read_burst")
+pub fn i2c_read_burst(address: i32, reg: i32, count: i32, budget: i32) -> i32 needs { Mmio } {
+    if !i2c_valid(address, reg, budget) || count < 1 || count > 32 { return -1 }
+    let result = i2c_prepare(address, reg)
+    if result != 0 { return result }
+    Mmio.store(I2C_CMD + 4u32, I2C_WRITE | 2u32)
+    Mmio.store(I2C_CMD + 8u32, I2C_RESTART)
+    Mmio.store(I2C_CMD + 12u32, I2C_WRITE | 1u32)
+    // IDF v6.0.2 esp_driver_i2c/i2c_master.c i2c_master_transmit_receive.
+    // ACK the prefix, NACK exactly one final byte. Never issue READ(0).
+    if count > 1 {
+        Mmio.store(I2C_CMD + 16u32, I2C_READ | (count - 1).to_u32())
+    }
+    let last = if count > 1 { I2C_CMD + 20u32 } else { I2C_CMD + 16u32 }
+    Mmio.store(last, I2C_READ | (1u32 << 10u32) | 1u32)
+    Mmio.store(last + 4u32, I2C_STOP)
+    Mmio.store(I2C_DATA, (address.to_u32() << 1u32) | 1u32)
+    i2c_run(count, budget)
+}
+
+/// Pop one byte only after a successful burst. Negative values indicate errors.
+@export("esp32s3_i2c_read_byte")
+pub fn i2c_read_byte() -> i32 needs { Mmio } {
+    let status = Mmio.load(I2C_STATUS)
+    if (status & 0x10u32) != 0 { return -3 }
+    if (Mmio.load(I2C_CTRL) & 0xffu32) != 0x13u32 { return -7 }
+    let flags = Mmio.load(I2C_RAW)
+    let error = i2c_error(flags)
+    if error != 0 { return error }
+    let count = i2c_rx_count(status)
+    if (flags & 0x80u32) == 0 || count < 1 || count > 32 { return -6 }
+    (Mmio.load(I2C_DATA) & 0xffu32).to_i32()
+}
+
+/// Stage address and register only. No bus activity until commit.
+@export("esp32s3_i2c_write_begin")
+pub fn i2c_write_begin(address: i32, reg: i32, count: i32) -> i32 needs { Mmio } {
+    if !i2c_target(address, reg) || count < 1 || count > 30 { return -1 }
+    let result = i2c_prepare(address, reg)
+    if result != 0 { return result }
+    Mmio.store(I2C_CMD + 4u32, I2C_WRITE | (count + 2).to_u32())
+    Mmio.store(I2C_CMD + 8u32, I2C_STOP)
+    0
+}
+
+// The staged command list and TX FIFO are the only transaction state.
+// S3 i2c_reg.h COMD0..2. A completed command has bit 31 set.
+priv fn i2c_write_remaining() -> i32 needs { Mmio } {
+    let status = Mmio.load(I2C_STATUS)
+    if (status & 0x10u32) != 0 { return -3 }
+    if (Mmio.load(I2C_CTRL) & 0xffu32) != 0x13u32 { return -7 }
+    let flags = Mmio.load(I2C_RAW)
+    let error = i2c_error(flags)
+    if error != 0 { return error }
+    if (flags & 0x80u32) != 0 { return -6 }
+    let mask = 0x80003fffu32
+    if (Mmio.load(I2C_CMD) & mask) != I2C_RESTART { return -6 }
+    if (Mmio.load(I2C_CMD + 8u32) & mask) != I2C_STOP { return -6 }
+    let command = Mmio.load(I2C_CMD + 4u32)
+    if (command & 0x80003f00u32) != I2C_WRITE { return -6 }
+    let total = (command & 255u32).to_i32()
+    let queued = ((status >> 18u32) & 63u32).to_i32()
+    if total < 3 || total > 32 || queued < 2 || queued > total { return -6 }
+    total - queued
+}
+
+/// Append 1..4 low bytes, least significant byte first.
+@export("esp32s3_i2c_write_push")
+pub fn i2c_write_push(word: u32, count: i32) -> i32 needs { Mmio } {
+    if count < 1 || count > 4 { return -1 }
+    let available = i2c_write_remaining()
+    if available < 0 { return available }
+    if count > available { return -6 }
+    for i in 0..count {
+        Mmio.store(I2C_DATA, (word >> (i.to_u32() * 8u32)) & 255u32)
+    }
+    0
+}
+
+/// Start only a complete staged write.
+@export("esp32s3_i2c_write_commit")
+pub fn i2c_write_commit(budget: i32) -> i32 needs { Mmio } {
+    if budget < 1 || budget > 65535 { return -1 }
+    let remaining = i2c_write_remaining()
+    if remaining < 0 { return remaining }
+    if remaining != 0 { return -6 }
+    i2c_run(0, budget)
 }
 
 @export("esp32s3_i2c_read_reg")
 pub fn i2c_read_reg(address: i32, reg: i32, budget: i32) -> i32 needs { Mmio } {
-    i2c_transfer(address, reg, 0, true, budget)
+    let result = i2c_read_burst(address, reg, 1, budget)
+    if result != 0 { return result }
+    i2c_read_byte()
 }
 
 @export("esp32s3_i2c_write_reg")
 pub fn i2c_write_reg(address: i32, reg: i32, value: i32, budget: i32) -> i32 needs { Mmio } {
-    i2c_transfer(address, reg, value, false, budget)
+    if value < 0 || value > 255 || budget < 1 || budget > 65535 { return -1 }
+    let result = i2c_write_begin(address, reg, 1)
+    if result != 0 { return result }
+    Mmio.store(I2C_DATA, value.to_u32())
+    i2c_write_commit(budget)
 }

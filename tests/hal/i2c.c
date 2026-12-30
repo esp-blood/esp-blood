@@ -13,7 +13,7 @@
 enum { CTR = 4, SR = 8, FIFO = 0x18, DATA = 0x1c, RAW = 0x20, CLR = 0x24, CMD = 0x58 };
 enum { BUSY = 16, COMPLETE = 128, NACK = 1024 };
 static struct controller {
-    uint32_t regs[32], tx[3], result, done, late_error, rx_count, rx_byte;
+    uint32_t regs[32], tx[32], result, done, late_error, rx_count, rx[32];
     unsigned accesses, stores, reset, queued, cleared, starts, polls, pop, delay, synced;
 } dev;
 #define REG(offset) dev.regs[(offset) / 4]
@@ -35,16 +35,17 @@ uint32_t esp_blood_load32(uint32_t addr)
             REG(RAW) |= dev.result;
         }
     }
-    if (r == SR && dev.starts) {
+    if (r == SR) {
+        if (!dev.starts) return REG(SR) | (dev.queued << 18);
         REG(RAW) |= dev.late_error;
-        return dev.rx_count << 8;
+        return REG(SR) | ((dev.rx_count - dev.pop) << 8);
     }
     if (r >= CMD && dev.starts && (dev.done & (1u << ((r - CMD) / 4)))) {
         return REG(r) | (1u << 31);
     }
     if (r == DATA) {
-        assert(dev.starts == 1 && dev.rx_count == 1 && !dev.pop++);
-        return dev.rx_byte;
+        assert(dev.starts == 1 && dev.pop < dev.rx_count && dev.pop < 32);
+        return dev.rx[dev.pop++];
     }
     return REG(r);
 }
@@ -57,6 +58,7 @@ void esp_blood_store32(uint32_t addr, uint32_t value)
     if (r == FIFO) {
         assert((value & 0x4400) == 0x4000);
         assert((value & 0x3000) == (dev.reset ? 0 : 0x3000));
+        if (value & 0x2000) dev.queued = 0;
         ++dev.reset;
     }
     if (r == CLR) {
@@ -65,7 +67,7 @@ void esp_blood_store32(uint32_t addr, uint32_t value)
         return;
     }
     if (r == DATA) {
-        assert(dev.reset == 2 && dev.queued < 3);
+        assert(dev.reset == 2 && dev.queued < 32 && value <= 255);
         dev.tx[dev.queued++] = value;
         return;
     }
@@ -73,7 +75,7 @@ void esp_blood_store32(uint32_t addr, uint32_t value)
         if (value & 0x800) ++dev.synced;
         if (value & 0x20) {
             assert(dev.synced && dev.cleared && !REG(RAW));
-            assert(dev.queued == 3 && REG(CMD) == 0x3000);
+            assert(dev.queued >= 3 && REG(CMD) == 0x3000);
             ++dev.starts;
         }
         value &= ~0xc20u; // write triggers
@@ -84,7 +86,7 @@ void esp_blood_store32(uint32_t addr, uint32_t value)
 
 static void reset_model(void)
 {
-    dev = (struct controller){.done = 0x3f, .result = COMPLETE, .rx_count = 1, .rx_byte = 0xa5};
+    dev = (struct controller){.done = 0x7f, .result = COMPLETE, .rx_count = 1, .rx = {0xa5}};
     REG(CTR) = 0x13;
     REG(RAW) = 0x7de4; // all watched flags are stale until cleared
 }
@@ -101,6 +103,106 @@ static void timing(int rate, int low, int high, int wait, int hold, int sample, 
     assert(REG(0xc) == (unsigned)(timeout | 32) && REG(0x50) == 0x377);
 }
 
+// ESP-IDF v6.0.2 S3 i2c_ll.h. One 32-byte FIFO in each direction.
+static void read_bursts(void)
+{
+    for (unsigned len = 1; len <= 32; ++len) {
+        reset_model();
+        dev.rx_count = len;
+        for (unsigned i = 0; i < len; ++i) dev.rx[i] = 0xff - i;
+        if (len == 1) dev.done = 0x3f;
+        CHECK(esp32s3_i2c_read_burst(0x3c, 0x55, len, 1), 0);
+        assert(dev.starts == 1 && !dev.pop && dev.queued == 3);
+        assert(dev.tx[0] == 0x78 && dev.tx[1] == 0x55 && dev.tx[2] == 0x79);
+        assert(REG(CMD + 4) == 0x902 && REG(CMD + 8) == 0x3000 && REG(CMD + 12) == 0x901);
+        unsigned last = CMD + 16;
+        if (len > 1) {
+            assert(REG(last) == 0x1800 + len - 1); // ACK all but the last byte
+            last += 4;
+        }
+        assert(REG(last) == 0x1c01 && REG(last + 4) == 0x1000);
+        for (unsigned i = 0; i < len; ++i) CHECK(esp32s3_i2c_read_byte(), (int)(0xff - i));
+        CHECK(esp32s3_i2c_read_byte(), -6);
+        assert(dev.pop == len);
+    }
+}
+
+static void write_bursts(void)
+{
+    for (unsigned len = 1; len <= 30; ++len) {
+        reset_model();
+        dev.done = 7;
+        dev.rx_count = 0;
+        CHECK(esp32s3_i2c_write_begin(0x3c, 0x55, len), 0);
+        assert(!dev.starts && dev.queued == 2 && dev.tx[0] == 0x78 && dev.tx[1] == 0x55);
+        for (unsigned i = 0; i < len; i += 4) {
+            unsigned chunk = len - i < 4 ? len - i : 4;
+            uint32_t word = 0;
+            for (unsigned j = 0; j < chunk; ++j) word |= (0xff - i - j) << (j * 8);
+            CHECK(esp32s3_i2c_write_push(word, chunk), 0);
+        }
+        assert(!dev.starts && dev.queued == len + 2);
+        for (unsigned i = 0; i < len; ++i) assert(dev.tx[2 + i] == 0xff - i);
+        CHECK(esp32s3_i2c_write_commit(1), 0);
+        assert(dev.starts == 1 && !dev.pop);
+        assert(REG(CMD + 4) == 0x902 + len && REG(CMD + 8) == 0x1000);
+    }
+}
+
+static void burst_errors(void)
+{
+    reset_model();
+    REG(RAW) = 0;
+    CHECK(esp32s3_i2c_write_push(1, 1), -6);
+    CHECK(esp32s3_i2c_write_commit(1), -6);
+    CHECK(esp32s3_i2c_read_byte(), -6);
+    assert(!dev.stores && !dev.pop);
+    CHECK(esp32s3_i2c_write_begin(8, 0, 2), 0);
+    CHECK(esp32s3_i2c_write_push(0xff, 1), 0);
+    unsigned staged = dev.stores;
+    CHECK(esp32s3_i2c_write_push(0xffff, 2), -6);
+    CHECK(esp32s3_i2c_write_commit(1), -6);
+    REG(SR) = BUSY;
+    CHECK(esp32s3_i2c_write_push(0, 1), -3);
+    CHECK(esp32s3_i2c_write_commit(1), -3);
+    REG(SR) = 0;
+    REG(CTR) = 0;
+    CHECK(esp32s3_i2c_write_commit(1), -7);
+    CHECK(esp32s3_i2c_read_byte(), -7);
+    REG(CTR) = 0x13;
+    REG(RAW) = COMPLETE;
+    CHECK(esp32s3_i2c_write_push(0, 1), -6);
+    REG(RAW) = 1u << 11; // TX overflow
+    CHECK(esp32s3_i2c_write_push(0, 1), -6);
+    REG(RAW) = 0;
+    REG(CMD + 8) = 0x3000; // invalid staged sequence
+    CHECK(esp32s3_i2c_write_push(0, 1), -6);
+    assert(dev.stores == staged && !dev.starts);
+    reset_model();
+    CHECK(esp32s3_i2c_write_begin(8, 0, 2), 0);
+    CHECK(esp32s3_i2c_write_push(0xffff, 2), 0);
+    REG(CMD + 4) |= 1u << 31; // already executed
+    CHECK(esp32s3_i2c_write_commit(1), -6);
+    REG(CMD + 4) &= ~(1u << 31);
+    assert(!dev.starts);
+    dev.late_error = NACK;
+    CHECK(esp32s3_i2c_write_commit(1), -4);
+    assert(dev.starts == 1);
+    reset_model();
+    dev.rx_count = 31;
+    CHECK(esp32s3_i2c_read_burst(8, 0, 32, 1), -6);
+    assert(!dev.pop);
+    reset_model();
+    dev.rx_count = 32;
+    dev.done = 0x3f; // STOP writeback missing
+    CHECK(esp32s3_i2c_read_burst(8, 0, 32, 3), -2);
+    assert(!dev.pop && dev.polls == 3);
+    reset_model();
+    dev.result |= NACK;
+    CHECK(esp32s3_i2c_read_burst(8, 0, 2, 1), -4);
+    assert(!dev.pop);
+}
+
 int main(void)
 {
     CHECK(esp32s3_i2c_init(80000000, 100000), -1);
@@ -113,7 +215,22 @@ int main(void)
     CHECK(esp32s3_i2c_write_reg(8, 0, -1, 1), -1);
     CHECK(esp32s3_i2c_write_reg(8, 0, 1, 0), -1);
     CHECK(esp32s3_i2c_read_reg(8, 0, 65536), -1);
+    CHECK(esp32s3_i2c_read_burst(7, 0, 2, 1), -1);
+    CHECK(esp32s3_i2c_read_burst(8, 0, 0, 1), -1);
+    CHECK(esp32s3_i2c_read_burst(8, 0, 33, 1), -1);
+    CHECK(esp32s3_i2c_read_burst(8, 0, 1, 0), -1);
+    CHECK(esp32s3_i2c_write_begin(8, 256, 2), -1);
+    CHECK(esp32s3_i2c_write_begin(8, 0, 0), -1);
+    CHECK(esp32s3_i2c_write_begin(8, 0, 31), -1);
+    CHECK(esp32s3_i2c_write_push(0, 0), -1);
+    CHECK(esp32s3_i2c_write_push(0, 5), -1);
+    CHECK(esp32s3_i2c_write_commit(0), -1);
+    CHECK(esp32s3_i2c_write_commit(65536), -1);
     assert(!dev.accesses);
+
+    read_bursts();
+    write_bursts();
+    burst_errors();
 
     timing(100000, 199, 102, 98, 49, 99, 12);
     timing(400000, 49, 27, 23, 11, 24, 10);
@@ -164,5 +281,5 @@ int main(void)
     dev.result = 0;
     CHECK(esp32s3_i2c_write_reg(8, 0, 255, 3), -2);
     assert(!dev.pop && dev.polls == 3);
-    puts("ESP32-S3 I2C1 timing, register transfers, faults and bounded waits passed");
+    puts("ESP32-S3 I2C1 timing, 1-32 byte reads, 1-30 byte writes, faults and bounded waits passed");
 }
