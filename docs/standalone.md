@@ -138,7 +138,7 @@ python3 tools/build_rt.py esp32s3 board_probe tests/boards/sensecap-watcher/prob
   checks both wheel directions, missed transitions and invalid states.
   Expect `WATCHER BSP OK`. This probe never enables the expander, power
   rails or display. See [board prerequisites](watcher.md) before any
-  hardware work. The existing application still uses ESP-IDF.
+  hardware work. See the separate [native demo](https://github.com/esp-blood/demos/blob/main/docs/native.md).
 - To exercise the [optional panel sequence](watcher-panel.md), add
   `--panel-source "$PANEL_SOURCE"` to either package test or to a
   `--with watcher` build. Set `PANEL_SOURCE` to the exact local upstream

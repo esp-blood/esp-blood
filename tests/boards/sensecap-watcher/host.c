@@ -7,6 +7,10 @@
 #include <stdio.h>
 #include "watcher.h"
 
+void touch_tests(void);
+int32_t touch_claim(int32_t pin, int32_t initial, int32_t od, int32_t pull);
+int32_t touch_line(int32_t pin);
+
 #ifdef WATCHER_PANEL_TEST
 void panel_tests(void);
 int32_t panel_claim_output(int32_t, int32_t, int32_t, int32_t);
@@ -16,6 +20,8 @@ static int testing_panel;
 // Seeed-Studio/SenseCAP-Watcher-Firmware 8e37f7cc, components/sensecap-watcher/
 // {include/sensecap-watcher.h,sensecap-watcher.c}. TI PCA9535 SCPS129K, Table 8-3.
 enum { SDA = 47, SCL = 48, EXP = 0x21, KNOB_A = 41, KNOB_B = 42, LIGHT = 8 };
+// The touch bus uses separate SDA and SCL pads on I2C1.
+enum { TOUCH_SDA = 39, TOUCH_SCL = 38 };
 enum { BUDGET = 23, ERROR = -4 };
 static int registers[8], writes, clock_low, data_low, mismatch;
 static int phases[3], sample, channel, duty, calls, fail_at;
@@ -39,6 +45,7 @@ int32_t esp32s3_gpio_claim_output(int32_t pin, int32_t initial, int32_t od, int3
 #ifdef WATCHER_PANEL_TEST
     if (testing_panel) return panel_claim_output(pin, initial, od, pull);
 #endif
+    if (pin == TOUCH_SDA || pin == TOUCH_SCL) return touch_claim(pin, initial, od, pull);
     if (pin == LIGHT) {
         assert(calls == 1 && !initial && !od && !pull);
     } else {
@@ -56,6 +63,7 @@ int32_t esp32s3_gpio_claim_input(int32_t pin, int32_t pull)
 
 int32_t esp32s3_gpio_read(int32_t pin)
 {
+    if (pin == TOUCH_SDA || pin == TOUCH_SCL) return touch_line(pin);
     if (pin == SCL || pin == SDA) {
         assert(calls >= 2 && calls <= 3);
         return reply(pin == SDA ? !data_low : !clock_low);
@@ -257,6 +265,7 @@ int main(void)
     lcd_power();
     wheel();
     backlight();
+    touch_tests();
 #ifdef WATCHER_PANEL_TEST
     testing_panel = 1;
     panel_tests();

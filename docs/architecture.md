@@ -70,7 +70,7 @@ when a testable consumer exists. Current implementation is limited to the paths 
 | Layer | Proposed packages or location | Responsibility |
 | --- | --- | --- |
 | Applications | `esp-blood/demos` | User interaction, state, rendering, and task policy. |
-| Boards | `boards/` | Pin and power data by revision, safe initialization, bus ownership, and teardown. Watcher currently covers the expander, wheel, backlight and SPI3 panel path. Touch is pending. |
+| Boards | `boards/` | Pin and power data by revision, safe initialization, bus ownership, and teardown. Watcher currently covers the expander, wheel, backlight and SPI3 panel path. I2C1 polls the SPD2010 for a touch point. |
 | Portable contracts | `embedded/` | Blood services for GPIO, time, I/O, storage, graphics, and events. A caller supplies providers. Tests use deterministic substitutes. |
 | SDK path | `esp-idf/` | Generate allowlisted declarations for `sys`, implement typed drivers in `hal`, compose network, storage, and event services in `svc`. IDF owns startup and FreeRTOS. |
 | Bare-metal path | `esp-pac/`, `esp-hal/`, `esp-rt/`, `esp-rtos/`, `esp-radio/` | Generate register access, implement startup, ROM calls, drivers, synchronization, optional scheduling, and eligible radio adapters. |

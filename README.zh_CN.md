@@ -56,7 +56,8 @@ python3 tests/esp-backtrace/check.py
 屏幕初始化需额外提供指定版本的本地数据源。[Watcher 镜像配置](docs/watcher-flash.md)
 面向一台配备 32 MiB Flash 的 ESP32-S3 v0.2 设备。
 [原生示例](https://github.com/esp-blood/demos/blob/main/docs/native.md)已在这台设备上从 Flash 启动，
-显示界面并响应滚轮和按键。PCB 版本未知，触摸和电池管理尚未实现。
+显示界面并响应滚轮和按键。I2C1 轮询[触摸控制器](docs/watcher.md#capacitive-touch)。
+PCB 版本未知，电池管理尚未实现。
 
 ## 不用开发板，先跑通一次回调
 
@@ -100,7 +101,7 @@ out=$(mktemp -d)
 
 ## ESP32-S3 原生 HAL
 
-[硬件抽象层](docs/hal.md)用 Blood 实现了 67 个接口。两个 Xtensa 汇编函数负责实际的寄存器读写。
+[硬件抽象层](docs/hal.md)用 Blood 实现了 69 个接口。两个 Xtensa 汇编函数负责实际的寄存器读写。
 
 | 外设 | 当前范围 |
 | --- | --- |

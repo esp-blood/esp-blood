@@ -30,8 +30,8 @@ and a verified board-level ownership model. Keep the Watcher baseline intact.
 2. Verify the console, watchdog handoff and a stable clock. Observe the
    I2C0 pull-ups, expander inputs, encoder signals and post-boot pad ownership.
 3. Verify the LCD rail delay and [panel setup](watcher-panel.md), including
-   color byte order. Check backlight timing and current limits. Bring up
-   touch and sharing of the expander and bus before enabling the full loop.
+   color byte order. Check backlight timing and current limits. Characterize
+   touch latency and shared-bus fault recovery under sustained input.
 4. Reuse the demo's Blood rendering and input behavior through native services.
    Compare recovery, memory and latency with the pinned IDF control. Qualify
    any audio, storage and radio paths separately.

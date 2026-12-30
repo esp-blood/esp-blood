@@ -61,7 +61,8 @@ UART output. Panel startup requires a separate, pinned local data source.
 The [Watcher image profile](docs/watcher-flash.md) targets one ESP32-S3
 v0.2 with 32 MiB flash. The [native demo](https://github.com/esp-blood/demos/blob/main/docs/native.md)
 booted from flash, drew the UI and responded to the wheel and button on that
-unit. The PCB revision is unknown. Touch and battery management remain open.
+unit. I2C1 polls the [touch controller](docs/watcher.md#capacitive-touch).
+The PCB revision is unknown. Battery management remains open.
 
 ## Try a callback without hardware
 
@@ -108,7 +109,7 @@ required callback and directory layout.
 
 ## Native ESP32-S3 HAL
 
-The [HAL](docs/hal.md) implements 67 entry points in Blood. Two small
+The [HAL](docs/hal.md) implements 69 entry points in Blood. Two small
 Xtensa assembly functions perform the actual register loads and stores.
 
 | Peripheral | Current scope |

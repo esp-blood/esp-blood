@@ -96,6 +96,37 @@ lines are safe. Board initialization alone leaves the rail unchanged.
    A −3 result can indicate a pending update or inactive channel. Check
    the binding and wait for completion before another request.
 
+## Capacitive touch
+
+The [SPD2010 reader](../boards/sensecap-watcher/touch.blood) uses I2C1
+independently of the expander. The [Seeed board definitions](https://github.com/Seeed-Studio/SenseCAP-Watcher-Firmware/blob/8e37f7ccd3d836bb99f483e0f6e74e8252406644/components/sensecap-watcher/include/sensecap-watcher.h#L95-L100)
+assign SDA to GPIO39, SCL to GPIO38 and the interrupt to expander P0.5.
+Release pad JTAG, keep P0.5 as an input and leave the shared LCD reset
+alone. Power the panel and complete [panel startup](watcher-panel.md)
+first. Reserve TIMG1/T1 at divider 80 with APB at most 80 MHz.
+
+1. Call `watcher_touch_init(polls)`. It checks both released open-drain
+   lines, enables I2C1 at a requested 400 kHz and reads 18 bytes from
+   address `0x53`. Success confirms the transfer only.
+2. Wait at least 50 ms, call `watcher_touch_read(polls)` to wake the
+   controller and wait at least another 100 ms. This follows the
+   [vendor sequence](https://github.com/Seeed-Studio/SenseCAP-Watcher-Firmware/blob/8e37f7ccd3d836bb99f483e0f6e74e8252406644/components/sensecap-watcher/sensecap-watcher.c#L718-L766).
+3. Poll one call at a time using a budget in 1–65535. The reader captures
+   the timer during each delay. Save any previous capture before calling.
+   A positive result encodes the first active point. Subtract one, then
+   take bits 0–8 for X and bits 9–17 for Y. Both are in 0–411 with no swap
+   or mirroring. Zero means no active point in that sample. Negative values
+   are errors. The BSP uses −8 for stuck lines and malformed replies.
+   Follow [I²C recovery](i2c.md#errors) before reusing a faulted bus.
+
+The [wire reference](https://github.com/espressif/esp-iot-solution/blob/1f855ac00e3fdb33773c8ba5893d4f98f1d9b576/components/display/lcd_touch/esp_lcd_touch_spd2010/esp_lcd_touch_spd2010.c#L235-L477)
+uses separate transactions with at least 200 µs between them. Each
+response must fit a 32-byte FIFO. A contact frame contains a four-byte
+header and up to four six-byte records. Zero weight denotes release.
+The reader checks at most 16 continuation statuses. It exposes one point
+and discards gestures. [Host replay](../tests/boards/sensecap-watcher/touch.c)
+exercises handoff, malformed packets, timeout and injected failures.
+
 ## Verification boundary
 
 The [host tests](../tests/boards/sensecap-watcher/host.c) use a fake HAL.

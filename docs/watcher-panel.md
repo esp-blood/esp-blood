@@ -71,7 +71,7 @@ python3 tools/watcher_panel.py "$PANEL_SOURCE" "$work/watcher"
 ./tools/build-library.sh host watcher "$work/watcher" "$work/host"
 cc -std=c11 -Wall -Wextra -Werror -DWATCHER_PANEL_TEST -DWATCHER_PANEL_INIT_TEST \
   -I "$work/host" tests/boards/sensecap-watcher/host.c \
-  tests/boards/sensecap-watcher/panel.c "$work/host/libwatcher.a" -o "$work/replay"
+  tests/boards/sensecap-watcher/panel.c tests/boards/sensecap-watcher/touch.c "$work/host/libwatcher.a" -o "$work/replay"
 "$work/replay"
 ```
 

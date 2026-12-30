@@ -3,6 +3,19 @@ Package {
     caps: []
     ffi: Ffi {
         symbols: [
+            "watcher_touch_init",
+            "watcher_touch_read",
+            "esp32s3_i2c_enable",
+            "esp32s3_i2c_init",
+            "esp32s3_i2c_route_claimed",
+            "esp32s3_i2c_write_reg",
+            "esp32s3_i2c_write_begin",
+            "esp32s3_i2c_write_push",
+            "esp32s3_i2c_write_commit",
+            "esp32s3_i2c_read_raw",
+            "esp32s3_i2c_read_byte",
+            "esp32s3_timer_capture",
+            "esp32s3_timer_low",
             "watcher_panel_attach",
             "watcher_panel_fill",
             "watcher_panel_span",
