@@ -4,6 +4,8 @@ Use Bash on macOS arm64. The tested setup uses Apple Clang 17, Python 3.12.11,
 CMake 4.0.2, Ninja 1.12.1, and Git. Keep several GB free outside the checkout
 for toolchains and build caches. Initial installation needs network access.
 
+For standalone ROM boot, follow the [QEMU guide](standalone.md). The IDF path below remains available for Watcher.
+
 ## Test the SDK
 
 For host tests, install Blood 0.0.27 in the cache as described below. You
@@ -82,7 +84,6 @@ For host-only tests, stop here and return to the SDK root. For ESP32-S3, continu
 in the cache directory and install Espressif LLVM.
 
 ```bash
-mkdir idf
 test ! -e esp-clang || exit 1
 curl -fL --retry 3 https://github.com/espressif/llvm-project/releases/download/esp-20.1.1_20250829/clang-esp-20.1.1_20250829-aarch64-apple-darwin.tar.xz -o clang.tar.xz
 echo '85ff833a326593df376010a2aa18d6aa444f239c1dfed604e13502d00c19db30  clang.tar.xz' | shasum -a 256 -c -
@@ -90,10 +91,11 @@ tar -xf clang.tar.xz
 ./esp-clang/bin/clang --version
 ```
 
-Use the real Python 3.12 binary directory on `PATH`. The installed IDF
+For ESP-IDF builds only, continue here. Use the real Python 3.12 binary directory on `PATH`. The installed IDF
 environment records absolute paths. Reinstall it if the cache moves.
 
 ```bash
+mkdir "$cache/idf"
 cd "$cache/idf"
 python3 -c 'import sys; assert sys.version_info[:2] == (3, 12)'
 export IDF_TOOLS_PATH="$PWD/tools"
